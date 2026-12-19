@@ -433,7 +433,7 @@ function renderDates() {
   $("dates").replaceChildren(...out);
 }
 
-function fmt12(h) { const ap = h < 12 ? "pagi" : h < 19 ? "ptg" : "mlm"; return (h % 12 || 12) + ":00 " + ap; }
+function fmt12(h) { const ap = h < 12 ? "pg" : h < 19 ? "ptg" : "mlm"; return (h % 12 || 12) + ":00 " + ap; }
 
 function renderTimes() {
   const now = new Date();
@@ -482,7 +482,9 @@ function message() {
   if (S.addon) L.push("Add-on: Shockwave RM40 x " + c.sessions + " sesi");
   L.push("Tarikh: " + (prettyDate(S.date) || "-"));
   L.push("Masa: " + (S.time ? fmt12(+S.time.slice(0, 2)) : "-"));
-  L.push("Jumlah: " + rm(c.total), "");
+  L.push("Jumlah: " + rm(c.total));
+  if (bookingCode()) L.push("Kod tempahan: " + bookingCode());
+  L.push("");
   L.push("Nama: " + $("fName").value.trim());
   L.push("Telefon: " + $("fPhone").value.trim());
   if ($("fGender").value) L.push("Jantina: " + $("fGender").value);
@@ -538,19 +540,47 @@ function showDone(title, text) { const d = $("done"); d.hidden = false; d.replac
 
 /* ===== Simpan ke Google Sheet ===== */
 let sentKey = null;
+const SHEET_NAMES = {
+  u1: "Terapi Urut Pasak", u2: "Sport Massage Full Body", u3: "Urutan Peranakan Full Body", u4: "Urutan Separuh Badan",
+  u5: "Urutan Kaki (Reflexology)", u6: "Urutan Bahu dan Kepala",
+  b1: "Bekam Angin 21 Cup", b2: "Bekam Angin + Bekam Ais 21 Cup", b3: "Bekam Basah 15 Cup", b4: "Bekam Basah 21 Cup",
+  b5: "Bekam Basah 21 Cup + Ruqyah", b6: "Bekam Kepala 4 Cup",
+  g1: "Gasgas Tahap 1", g2: "Gasgas Tahap 2", g3: "Gasgas Tahap 3", g4: "Pakej Gasgas 3 Sesi",
+  s1: "Shockwave", s2: "Pakej Shockwave Wellness", s3: "Pakej Shockwave Intensive",
+  p1: "Pakej Rawatan Basic", p2: "Pakej Rawatan Wellness", p3: "Pakej Rawatan Intensive",
+  t1: "Pakej Batin Basic", t2: "Pakej Batin Wellness", t3: "Pakej Batin Intensive"
+};
+function rawatanLabel() {
+  const c = calc(); if (!c) return "";
+  let r = SHEET_NAMES[c.f.item.id] || c.f.item.name;
+  if (S.main) r += " - " + S.main;
+  if (S.addon) r += " + Shockwave";
+  return r;
+}
+function bookingCode() {
+  // Format ikut sheet: AM + DDMM + "-" + HHMM + huruf pertama nama, cth. AM2112-1500A
+  if (!S.date || !S.time) return "";
+  const [, m, d] = S.date.split("-");
+  const init = ($("fName").value.trim()[0] || "X").toUpperCase();
+  return "AM" + d + m + "-" + S.time.replace(":", "") + init;
+}
+function shortName(full) {
+  const w = full.trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "";
+  return w[1] ? w[0] + " " + w[1][0].toUpperCase() + "." : w[0];
+}
 function bookingData() {
-  const c = calc();
+  const c = calc(), nama = $("fName").value.trim();
   return {
-    tarikh: prettyDate(S.date) || "",
-    masa: S.time ? fmt12(+S.time.slice(0, 2)) : "",
-    nama: $("fName").value.trim(),
-    telefon: $("fPhone").value.trim(),
-    jantina: $("fGender").value,
-    kategori: c.f.cat.name,
-    rawatan: c.f.item.name + (c.f.item.meta ? " (" + c.f.item.meta + ")" : ""),
-    rawatanUtama: S.main || "",
-    addon: S.addon ? "Shockwave RM40 x " + c.sessions + " sesi" : "",
+    namaPendek: shortName(nama),
+    rawatan: rawatanLabel(),
+    tarikh: S.date || "",
+    slot: S.time ? fmt12(+S.time.slice(0, 2)) : "",
     jumlah: c.total,
+    nama,
+    telefon: $("fPhone").value.trim(),
+    kod: bookingCode(),
+    jantina: $("fGender").value,
     terapis: $("fTherapist").value,
     catatan: $("fNote").value.trim()
   };
@@ -561,7 +591,6 @@ function saveToSheet() {
   const key = JSON.stringify(d);
   if (key === sentKey) return;          // tempahan sama sudah dihantar
   sentKey = key;
-  d.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try {
     fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", keepalive: true,
       headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(d) }).catch(() => {});
