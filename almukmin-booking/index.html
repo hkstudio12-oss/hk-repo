@@ -228,7 +228,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
     <section class="panel" id="p2" aria-labelledby="h2">
       <div class="panel-head">
         <span class="step-no">2</span>
-        <div><h2 id="h2">Tarikh &amp; masa</h2><p>Setiap sesi lebih kurang 1 jam</p></div>
+        <div><h2 id="h2">Tarikh &amp; masa</h2><p>Isnin – Sabtu, 10 pagi – 7 petang · Ahad cuti</p></div>
         <span class="state" id="st2"></span>
       </div>
       <div class="panel-body">
@@ -295,8 +295,8 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
 /* ===== Tetapan kedai: tukar di sini ===== */
 const CONFIG = {
   whatsapp: "60105931557",        // nombor WhatsApp admin (format antarabangsa, tanpa + atau -)
-  openHour: 10, closeHour: 21,     // slot pertama 10:00, slot terakhir 20:00
-  closedDays: [],                  // 0=Ahad … 6=Sabtu, cth. [5] untuk tutup hari Jumaat
+  openHour: 10, closeHour: 19,     // buka 10 pagi, tutup 7 petang (slot terakhir 6:00 ptg)
+  closedDays: [0],                 // Ahad cuti. 0=Ahad … 6=Sabtu, cth. [5] untuk tutup hari Jumaat
   daysAhead: 21
 };
 
