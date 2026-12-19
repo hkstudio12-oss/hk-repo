@@ -1,0 +1,4 @@
+# Netlify: serve the Al Mukmin Therapy booking page (static, no build step)
+[build]
+  publish = "almukmin-booking"
+  command = ""
