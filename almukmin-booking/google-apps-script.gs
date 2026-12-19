@@ -12,11 +12,10 @@
  * 4. Salin "Web app URL" (berakhir dengan /exec) dan masukkan dalam
  *    CONFIG.sheetUrl dalam index.html.
  *
- * Setiap tempahan masuk sebagai satu baris baru dalam tab SHEET_NAME.
- * Tab dan baris tajuk dibuat automatik jika belum ada.
+ * Setiap tempahan masuk sebagai satu baris baru dalam tab pertama sheet.
+ * Baris tajuk dibuat automatik jika sheet masih kosong.
  */
 
-const SHEET_NAME = 'Tempahan';
 const TZ = 'Asia/Kuala_Lumpur';
 
 // Susunan lajur: 9 lajur pertama sama seperti sheet Bekam Sports.
@@ -42,7 +41,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+    const sh = ss.getSheets()[0];
 
     if (sh.getLastRow() === 0) {
       sh.appendRow(COLUMNS.map(c => c[0]));
