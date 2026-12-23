@@ -28,7 +28,7 @@ const TZ = 'Asia/Kuala_Lumpur';
 
 // PIN untuk mod admin (https://almukmin.netlify.app/#admin). Tukar ikut suka,
 // kemudian Deploy > Manage deployments > Edit > New version.
-const ADMIN_PIN = '347766';
+const ADMIN_PIN = '2505';
 
 // Susunan lajur: 9 lajur pertama sama seperti sheet Bekam Sports.
 const COLUMNS = [
