@@ -2,6 +2,8 @@
  * Al Mukmin Therapy — simpan tempahan dari web booking ke Google Sheet.
  * Format lajur ikut sheet "Bekam Sports - Tempahan".
  *
+ * Fail ini TIDAK perlu dimuat naik ke Netlify (ada PIN admin).
+ *
  * Cara pasang (sekali sahaja):
  * 1. Buka Google Sheet tempahan > Extensions > Apps Script.
  * 2. Padam kod asal, tampal SEMUA kod dalam fail ini, tekan Save.
