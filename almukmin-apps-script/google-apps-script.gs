@@ -28,9 +28,11 @@
 
 const TZ = 'Asia/Kuala_Lumpur';
 
-// PIN untuk mod admin (https://almukmin.netlify.app/#admin). Tukar ikut suka,
-// kemudian Deploy > Manage deployments > Edit > New version.
-const ADMIN_PIN = '2505';
+// PIN admin TIDAK disimpan dalam kod ini (repo GitHub boleh dilihat orang).
+// Tetapkan dalam Apps Script: Project Settings (ikon gear) > Script Properties >
+// Add script property:  ADMIN_PIN  =  PIN baru anda (sekurang-kurangnya 6 digit).
+// Selagi ADMIN_PIN belum ditetapkan, mod admin dan dashboard tidak boleh dibuka.
+const ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim();
 
 // Susunan lajur: 9 lajur pertama sama seperti sheet Bekam Sports.
 const COLUMNS = [
@@ -129,6 +131,7 @@ function checkPin(pin) {
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get('pinFails') || 0);
   if (fails >= 5) return 'Terlalu banyak cubaan PIN salah. Cuba lagi selepas 15 minit.';
+  if (!ADMIN_PIN) return 'PIN admin belum ditetapkan dalam Script Properties.';
   if (String(pin || '') !== ADMIN_PIN) { cache.put('pinFails', String(fails + 1), 900); return 'PIN admin salah'; }
   return '';
 }
