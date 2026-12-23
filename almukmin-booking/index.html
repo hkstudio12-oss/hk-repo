@@ -36,6 +36,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.btn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
 .wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: .02em; }
@@ -324,6 +325,22 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
         <p class="fine" style="margin:0; font-size:12.5px; color:var(--muted)">Deposit akan ditolak daripada jumlah bayaran. Baki dibayar semasa rawatan.</p>
       </div>
     </section>
+
+    <section class="panel" id="pAdmin" aria-labelledby="hA" hidden>
+      <div class="panel-head">
+        <span class="step-no">4</span>
+        <div><h2 id="hA">Mod admin</h2><p>Masukkan tempahan pelanggan tanpa QR deposit</p></div>
+        <span class="state" id="stA"></span>
+      </div>
+      <div class="panel-body">
+        <div class="form">
+          <div class="field"><label for="aDep">Deposit</label>
+            <select id="aDep"><option>Belum bayar</option><option>RM10 sudah bayar</option><option>Bayar tunai di kedai</option><option>Tiada deposit</option></select></div>
+          <div class="field"><label for="aPin">PIN admin</label><input id="aPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN"></div>
+        </div>
+        <p class="fine" style="margin:0; font-size:12.5px; color:var(--muted)">Tempahan terus masuk ke Google Sheet dengan status "Disahkan". Had slot dan waktu rehat masih diikut.</p>
+      </div>
+    </section>
   </div>
 
   <aside class="summary" id="summary" aria-labelledby="sumTitle">
@@ -334,6 +351,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
       <div class="total"><span>Jumlah</span><span class="num" id="sumTotal">RM0</span></div>
       <a class="btn btn-primary" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Hantar tempahan ke WhatsApp</a>
       <p class="todo" id="todo"></p>
+      <button class="btn btn-primary" id="adminBtn" type="button" hidden>Simpan tempahan ke Sheet</button>
       <button class="btn btn-ghost" id="copyBtn" type="button">Salin mesej tempahan</button>
       <div class="wa"><span>WhatsApp admin</span><span class="n" id="waNum"></span></div>
       <p class="notice">Tempahan sah selepas admin menyemak resit deposit dan mengesahkan slot anda.</p>
@@ -614,7 +632,8 @@ const phoneOk = () => $("fPhone").value.replace(/\D/g, "").length >= 9;
 const step1 = () => !!calc();
 const step2 = () => !!(S.gender && S.date && S.time);
 const step3 = () => !!$("fName").value.trim() && phoneOk();
-const step4 = () => $("fPaid").checked;
+const ADMIN = /^#admin$/i.test(location.hash) || new URLSearchParams(location.search).has("admin");
+const step4 = () => ADMIN ? !!$("aPin").value.trim() : $("fPaid").checked;
 
 function message() {
   const c = calc(); if (!c) return "";
@@ -626,8 +645,8 @@ function message() {
   L.push("Tarikh: " + (prettyDate(S.date) || "-"));
   L.push("Masa: " + (S.time ? fmtTime(S.time) : "-") + " (" + durLabel(durOf()) + ")");
   L.push("Jumlah: " + rm(c.total));
-  L.push("Deposit: " + rm(c.deposit) + " sudah dibayar (resit dilampirkan)");
-  L.push("Baki: " + rm(c.balance));
+  if (ADMIN) L.push("Deposit: " + $("aDep").value);
+  else { L.push("Deposit: " + rm(c.deposit) + " sudah dibayar (resit dilampirkan)"); L.push("Baki: " + rm(c.balance)); }
   if (bookingCode()) L.push("Kod tempahan: " + bookingCode());
   L.push("");
   L.push("Nama: " + $("fName").value.trim());
@@ -646,7 +665,8 @@ function problems() {
   if (!phoneOk()) p.push("isi no. telefon");
   if (c && c.f.cat.men && g === "Perempuan") p.push("Rawatan Batin untuk lelaki sahaja");
   if (c && c.f.item.women && g === "Lelaki") p.push("Urutan Peranakan untuk wanita sahaja");
-  if (!$("fPaid").checked) p.push("bayar deposit RM" + CONFIG.deposit + " dan tandakan kotak deposit");
+  if (ADMIN) { if (!$("aPin").value.trim()) p.push("isi PIN admin"); }
+  else if (!$("fPaid").checked) p.push("bayar deposit RM" + CONFIG.deposit + " dan tandakan kotak deposit");
   return p;
 }
 
@@ -655,6 +675,7 @@ function update() {
   const done = [step1(), step2(), step3(), step4()];
   [...$("progress").children].forEach((li, i) => li.classList.toggle("done", done[i]));
   ["p1", "p2", "p3", "p4"].forEach((id, i) => { $(id).classList.toggle("done", done[i]); $("st" + (i + 1)).textContent = done[i] ? "✓ Lengkap" : ""; });
+  $("pAdmin").classList.toggle("done", done[3]); $("stA").textContent = done[3] ? "✓ Lengkap" : "";
 
   const rows = [
     ["Rawatan", c ? c.f.item.name : null],
@@ -671,8 +692,11 @@ function update() {
     if (c.addon) lines.push(el("div", {}, el("span", {}, "Shockwave × " + c.sessions + " sesi"), el("span", {}, rm(c.addon))));
     if (c.acu) lines.push(el("div", {}, el("span", {}, "Acupuncture 10 jarum"), el("span", {}, rm(c.acu))));
     if (c.save) lines.push(el("div", { class: "save" }, el("span", {}, "Anda jimat"), el("span", {}, rm(c.save))));
-    lines.push(el("div", {}, el("span", {}, "Deposit (bayar sekarang)"), el("span", {}, rm(c.deposit))));
-    lines.push(el("div", {}, el("span", {}, "Baki semasa rawatan"), el("span", {}, rm(c.balance))));
+    if (ADMIN) lines.push(el("div", {}, el("span", {}, "Deposit"), el("span", {}, $("aDep").value)));
+    else {
+      lines.push(el("div", {}, el("span", {}, "Deposit (bayar sekarang)"), el("span", {}, rm(c.deposit))));
+      lines.push(el("div", {}, el("span", {}, "Baki semasa rawatan"), el("span", {}, rm(c.balance))));
+    }
   }
   $("lines").replaceChildren(...lines);
   $("lines").hidden = !lines.length;
@@ -680,6 +704,12 @@ function update() {
   $("barTotal").textContent = rm(c ? c.total : 0);
 
   const p = problems(), btn = $("waBtn");
+  if (ADMIN) {
+    $("adminBtn").disabled = !!p.length || adminBusy;
+    if (p.length) $("todo").replaceChildren("Sila ", el("b", {}, p.join(", ")), " dahulu.");
+    else if (!adminBusy) $("todo").textContent = "Semua lengkap. Tekan butang untuk simpan.";
+    return;
+  }
   if (p.length) { btn.setAttribute("aria-disabled", "true"); btn.href = "#"; $("todo").replaceChildren("Sila ", el("b", {}, p.join(", ")), " dahulu."); }
   else { btn.removeAttribute("aria-disabled"); btn.href = "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(message()); $("todo").textContent = "Semua lengkap. Tekan butang untuk hantar."; }
 }
@@ -727,7 +757,8 @@ function bookingData() {
     tarikh: S.date || "",
     slot: S.time ? fmtTime(S.time) : "",
     tempoh: durOf(),
-    deposit: "RM" + c.deposit + " (semak resit)",
+    deposit: ADMIN ? $("aDep").value : "RM" + c.deposit + " (semak resit)",
+    sumber: ADMIN ? "Admin" : "Web",
     jumlah: c.total,
     nama,
     telefon: $("fPhone").value.trim(),
@@ -749,6 +780,47 @@ function saveToSheet() {
     fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", keepalive: true,
       headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(d) }).catch(() => {});
   } catch {}
+}
+
+/* ===== Mod admin: buka web dengan #admin di hujung alamat ===== */
+let adminBusy = false;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function adminSave() {
+  if (problems().length || adminBusy || !CONFIG.sheetUrl) return;
+  adminBusy = true; update();
+  const d = bookingData(), btn = $("adminBtn");
+  d.admin = $("aPin").value.trim();
+  btn.textContent = "Menyimpan…"; $("todo").textContent = "Menyimpan dan menyemak di Google Sheet…";
+  let ok = false;
+  try {
+    await fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(d) });
+    for (let i = 0; i < 5 && !ok; i++) {
+      await sleep(1500);
+      try {
+        const r = await fetch(CONFIG.sheetUrl + "?check=" + encodeURIComponent(d.kod) + "&tel=" + d.telefon.replace(/\D/g, ""));
+        ok = !!(await r.json()).found;
+      } catch {}
+    }
+  } catch {}
+  adminBusy = false; btn.textContent = "Simpan tempahan ke Sheet";
+  if (ok) {
+    const av = AV[S.date]; if (av) av.booked.push({ start: toMin(S.time), dur: durOf(), g: S.gender, k: curKind() });
+    showDone("Tempahan " + d.kod + " disimpan dalam Google Sheet.", message());
+    $("done").append(el("button", { class: "btn btn-ghost", type: "button", onclick: () => {
+      ["fName", "fPhone", "fNote"].forEach(id => { $(id).value = ""; }); S.time = null; $("done").hidden = true;
+      loadAvail(S.date, true); renderTimes(); update(); $("p1").scrollIntoView({ behavior: "smooth" });
+    } }, "Tempahan baru"));
+  } else {
+    showDone("Tempahan tidak tersimpan.", "Semak PIN admin dan sambungan internet, kemudian cuba lagi.");
+  }
+  update();
+}
+if (ADMIN) {
+  $("p4").hidden = true; $("pAdmin").hidden = false; $("waBtn").hidden = true; $("copyBtn").hidden = true;
+  $("adminBtn").hidden = false; $("adminBtn").addEventListener("click", adminSave);
+  document.querySelector("#progress li:nth-child(4) .lbl").textContent = "Admin";
+  document.querySelector(".summary .notice").textContent = "Mod admin: tempahan disimpan terus tanpa WhatsApp.";
+  ["aPin", "aDep"].forEach(id => { $(id).addEventListener("input", update); $(id).addEventListener("change", update); });
 }
 
 $("waBtn").addEventListener("click", (e) => {

@@ -26,6 +26,10 @@
 
 const TZ = 'Asia/Kuala_Lumpur';
 
+// PIN untuk mod admin (https://almukmin.netlify.app/#admin). Tukar ikut suka,
+// kemudian Deploy > Manage deployments > Edit > New version.
+const ADMIN_PIN = '347766';
+
 // Susunan lajur: 9 lajur pertama sama seperti sheet Bekam Sports.
 const COLUMNS = [
   ['Masa hantar',     d => Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss')],
@@ -43,7 +47,8 @@ const COLUMNS = [
   ['Catatan',         d => d.catatan],
   ['Tempoh (minit)',  d => Number(d.tempoh) || 60],
   ['Deposit',         d => d.deposit],
-  ['Status',          d => 'Baru'],     // tukar kepada "Batal" untuk buka semula slot
+  ['Status',          d => d.sumber === 'Admin' ? 'Disahkan' : 'Baru'],  // tukar kepada "Batal" untuk buka semula slot
+  ['Sumber',          d => d.sumber || 'Web'],
 ];
 
 function doPost(e) {
@@ -51,6 +56,8 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (d.sumber === 'Admin' && String(d.admin || '') !== ADMIN_PIN) return json({ ok: false, error: 'PIN admin salah' });
+    if (d.sumber !== 'Admin') d.sumber = 'Web';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheets()[0];
 
@@ -80,6 +87,8 @@ function ensureHeader(sh) {
 
 // GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60, g: "Lelaki", k: "gasgas" }] }
 function doGet(e) {
+  const check = e && e.parameter && e.parameter.check;
+  if (check) return json({ ok: true, found: hasBooking(check, e.parameter.tel || '') });
   const date = e && e.parameter && e.parameter.date;
   if (!date) return json({ ok: true, info: 'Al Mukmin Therapy booking endpoint' });
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
@@ -105,6 +114,18 @@ function doGet(e) {
     booked.push({ start: pad(Math.floor(m / 60)) + ':' + pad(m % 60), dur: (iT >= 0 && Number(row[iT])) || 60, g: g, k: k });
   }
   return json({ ok: true, booked: booked });
+}
+
+// Ada tak tempahan dengan kod ini dan nombor telefon ini? (hanya jawab ya/tidak)
+function hasBooking(kod, tel) {
+  const v = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0].getDataRange().getValues();
+  if (v.length < 2) return false;
+  const h = v[0].map(String), iK = h.indexOf('Kod tempahan'), iP = h.indexOf('Telefon');
+  const digits = String(tel).replace(/\D/g, '');
+  for (let r = v.length - 1; r >= 1; r--) {
+    if (String(v[r][iK]) === kod && String(v[r][iP]).replace(/\D/g, '') === digits) return true;
+  }
+  return false;
 }
 
 // "3:30 ptg" -> 930 (minit dari tengah malam)
