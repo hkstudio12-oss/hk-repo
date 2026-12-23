@@ -78,7 +78,7 @@ function ensureHeader(sh) {
   sh.setFrozenRows(1);
 }
 
-// GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60 }] }
+// GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60, g: "Lelaki", k: "gasgas" }] }
 function doGet(e) {
   const date = e && e.parameter && e.parameter.date;
   if (!date) return json({ ok: true, info: 'Al Mukmin Therapy booking endpoint' });
@@ -88,6 +88,7 @@ function doGet(e) {
   const h = v[0].map(String);
   const iD = h.indexOf('Tarikh rawatan'), iS = h.indexOf('Slot masa');
   const iT = h.indexOf('Tempoh (minit)'), iSt = h.indexOf('Status');
+  const iJ = h.indexOf('Jantina'), iR = h.indexOf('Rawatan');
   if (iD < 0 || iS < 0) return json({ ok: true, booked: [] });
   const booked = [];
   for (let r = 1; r < v.length; r++) {
@@ -98,7 +99,10 @@ function doGet(e) {
     if (iSt >= 0 && /batal/i.test(String(row[iSt]))) continue;
     const m = parseSlot(row[iS]);
     if (m == null) continue;
-    booked.push({ start: pad(Math.floor(m / 60)) + ':' + pad(m % 60), dur: (iT >= 0 && Number(row[iT])) || 60 });
+    const rawatan = iR >= 0 ? String(row[iR]) : '';
+    const g = iJ >= 0 && /^(Lelaki|Perempuan)$/.test(String(row[iJ])) ? String(row[iJ]) : '';
+    const k = /gasgas/i.test(rawatan) ? 'gasgas' : /ruqyah/i.test(rawatan) ? 'ruqyah' : '';
+    booked.push({ start: pad(Math.floor(m / 60)) + ':' + pad(m % 60), dur: (iT >= 0 && Number(row[iT])) || 60, g: g, k: k });
   }
   return json({ ok: true, booked: booked });
 }

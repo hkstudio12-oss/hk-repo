@@ -258,10 +258,14 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
     <section class="panel" id="p2" aria-labelledby="h2">
       <div class="panel-head">
         <span class="step-no">2</span>
-        <div><h2 id="h2">Tarikh &amp; masa</h2><p>Isnin – Sabtu, 10 pagi – 7 petang · Ahad cuti</p></div>
+        <div><h2 id="h2">Tarikh &amp; masa</h2><p>Isnin &amp; Selasa 10 pg – 6 ptg · Rabu – Sabtu 10 pg – 7 ptg · Rehat 1 – 2 ptg · Ahad cuti</p></div>
         <span class="state" id="st2"></span>
       </div>
       <div class="panel-body">
+        <div>
+          <p class="sub-h">Jantina pelanggan</p>
+          <div class="chips" role="radiogroup" aria-label="Jantina pelanggan" id="genders"></div>
+        </div>
         <div>
           <p class="sub-h">Tarikh</p>
           <div class="dates" role="radiogroup" aria-label="Tarikh" id="dates"></div>
@@ -284,10 +288,6 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
         <form class="form" id="form" novalidate>
           <div class="field"><label for="fName">Nama penuh</label><input id="fName" autocomplete="name" placeholder="cth. Ahmad bin Ali"></div>
           <div class="field"><label for="fPhone">No. telefon</label><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="cth. 012-345 6789"></div>
-          <div class="field"><label for="fGender">Jantina</label>
-            <select id="fGender"><option value="">Pilih jantina</option><option>Lelaki</option><option>Perempuan</option></select></div>
-          <div class="field"><label for="fTherapist">Pilihan terapis</label>
-            <select id="fTherapist"><option>Tiada pilihan</option><option>Terapis lelaki</option><option>Terapis perempuan</option></select></div>
           <div class="field full"><label for="fNote">Masalah atau catatan <span>(pilihan)</span></label><textarea id="fNote" placeholder="cth. sakit pinggang sejak 2 minggu, ada darah tinggi"></textarea></div>
         </form>
       </div>
@@ -358,11 +358,14 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
 /* ===== Tetapan kedai: tukar di sini ===== */
 const CONFIG = {
   whatsapp: "60105931557",        // nombor WhatsApp admin (format antarabangsa, tanpa + atau -)
-  openHour: 10, closeHour: 19,     // buka 10 pagi, tutup 7 petang (slot terakhir 6:00 ptg)
+  openHour: 10, closeHour: 19,     // buka 10 pagi, tutup 7 petang
+  closeByDay: { 1: 18, 2: 18 },    // Isnin & Selasa tutup 6 petang. 1=Isnin, 2=Selasa
+  breaks: [[13 * 60, 14 * 60]],    // waktu rehat 1:00 - 2:00 ptg (tiada rawatan)
   closedDays: [0],                 // Ahad cuti. 0=Ahad … 6=Sabtu, cth. [5] untuk tutup hari Jumaat
   daysAhead: 21,
   slotStep: 30,                    // slot setiap 30 minit
-  capacity: 1,                     // berapa pelanggan boleh dirawat serentak dalam satu slot
+  // Bilangan pelanggan serentak (ikut perawat). Satu tempahan guna satu tempat untuk seluruh tempohnya.
+  capacity: { total: 3, Perempuan: 1, Lelaki: 2, gasgas: 1, ruqyah: 1 },
   deposit: 10,                     // deposit (RM) untuk sahkan tempahan
   acupuncture: 50,                 // add-on Acupuncture 10 jarum (RM)
   sheetUrl: "https://script.google.com/macros/s/AKfycbxVfAVugEVW-z08foVBgCL_mDUrNDZ8tLp47RRG8cNHWJytoYvNPmjgq4UFqtH9CXAO/exec"                     // URL Web App Google Apps Script (/exec). Kosong = tidak simpan ke Sheet
@@ -398,8 +401,8 @@ const CATS = [
     { id: "s2", name: "Shockwave Wellness", meta: "3x sesi · tempoh 3 bulan", price: 300, was: 381, sessions: 3 },
     { id: "s3", name: "Shockwave Intensive", meta: "5x sesi + FREE 1x sesi · tempoh 6 bulan", price: 500, was: 635, sessions: 6 }
   ]},
-  { id: "ruqyah", name: "Ruqyah", note: "Rawatan ruqyah syar'iyyah, 15 minit.", items: [
-    { id: "r1", name: "Ruqyah", price: 30, dur: 30, durText: "15 minit" }
+  { id: "ruqyah", name: "Ruqyah", note: "Rawatan ruqyah syar'iyyah, 15 minit. Satu slot 1 jam (seorang perawat sahaja).", items: [
+    { id: "r1", name: "Ruqyah", price: 30, dur: 60, durText: "15 minit · slot 1 jam" }
   ]},
   { id: "pakej", name: "Pakej Rawatan", note: "Pilih Urut Pasak, Sport Massage atau Bekam Full Body. Boleh tambah Shockwave RM40 setiap sesi.", items: [
     { id: "p1", name: "Basic Package", meta: "1x sesi rawatan", price: 127, unit: "sesi", choose: true, addon: true },
@@ -408,13 +411,13 @@ const CATS = [
   ]},
   { id: "batin", name: "Rawatan Batin", note: "Untuk lelaki sahaja. Urut Pasak, Sport Massage atau Bekam Full Body bersama Shockwave Batin.", men: true, items: [
     { id: "t1", name: "Batin Basic", meta: "1x sesi + Shockwave Batin", price: 167, was: 254, unit: "sesi", choose: true },
-    { id: "t2", name: "Batin Wellness", meta: "3x sesi + Shockwave Batin · tempoh 3 bulan", price: 400, was: 501, sessions: 3, choose: true },
-    { id: "t3", name: "Batin Intensive", meta: "5x sesi + Shockwave Batin · tempoh 6 bulan", price: 600, was: 835, sessions: 5, choose: true }
+    { id: "t2", name: "Batin Wellness", meta: "3x sesi + Shockwave Batin · tempoh 3 bulan · 1x bayaran", price: 400, was: 501, sessions: 3, choose: true },
+    { id: "t3", name: "Batin Intensive", meta: "5x sesi + Shockwave Batin · tempoh 6 bulan · 2x bayaran", price: 600, was: 835, sessions: 5, choose: true }
   ]}
 ];
 
 /* ===== State ===== */
-const S = { cat: "urut", item: null, main: null, addon: false, acu: false, date: null, time: null };
+const S = { cat: "urut", item: null, main: null, addon: false, acu: false, gender: "", date: null, time: null };
 const $ = (id) => document.getElementById(id);
 const rm = (n) => "RM" + n.toLocaleString("en-MY");
 const DAYS = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
@@ -494,8 +497,8 @@ function renderDates() {
   for (let n = 0; n < CONFIG.daysAhead; n++) {
     const d = new Date(today); d.setDate(today.getDate() + n);
     if (CONFIG.closedDays.includes(d.getDay())) continue;
-    if (n === 0 && nowMin() >= CONFIG.closeHour * 60 - CONFIG.slotStep) continue;
     const k = dateKey(d);
+    if (n === 0 && nowMin() >= closeMin(k) - CONFIG.slotStep) continue;
     if (!S.date) S.date = k;
     out.push(el("button", { class: "date", type: "button", role: "radio", "aria-checked": String(S.date === k),
       "aria-label": DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()],
@@ -530,27 +533,42 @@ async function loadAvail(date, force) {
     const r = await fetch(CONFIG.sheetUrl + "?date=" + encodeURIComponent(date), { signal: ctl.signal });
     const j = await r.json();
     if (!j.ok || !Array.isArray(j.booked)) throw new Error("bad");
-    AV[date] = { status: "ok", booked: j.booked.map(b => ({ start: toMin(b.start), dur: +b.dur || 60 })), at: Date.now() };
+    AV[date] = { status: "ok", booked: j.booked.map(b => ({ start: toMin(b.start), dur: +b.dur || 60, g: b.g || "", k: b.k || "" })), at: Date.now() };
   } catch { AV[date] = { status: "error", booked: [], at: Date.now() }; }
   finally { clearTimeout(t); }
   if (S.date === date) { renderTimes(); update(); }
 }
-function slotFree(date, start, dur) {
-  const av = AV[date]; if (!av) return true;
+function kindOf(item) { return !item ? "" : item.id[0] === "g" ? "gasgas" : /ruqyah/i.test(item.name) ? "ruqyah" : ""; }
+function curKind() { const c = calc(); return c ? kindOf(c.f.item) : ""; }
+function closeMin(date) {
+  const [y, m, d] = date.split("-").map(Number), wd = new Date(y, m - 1, d).getDay();
+  return (CONFIG.closeByDay[wd] ?? CONFIG.closeHour) * 60;
+}
+function slotFree(date, start, dur, g, k) {
+  const av = AV[date], cap = CONFIG.capacity; if (!av) return true;
   for (let b = start; b < start + dur; b += CONFIG.slotStep) {
-    let n = 0; for (const x of av.booked) if (b >= x.start && b < x.start + x.dur) n++;
-    if (n >= CONFIG.capacity) return false;
+    let n = 0, ng = 0, nk = 0;
+    for (const x of av.booked) if (b >= x.start && b < x.start + x.dur) { n++; if (g && x.g === g) ng++; if (k && x.k === k) nk++; }
+    if (n >= cap.total) return false;
+    if (g && cap[g] != null && ng >= cap[g]) return false;
+    if (k && cap[k] != null && nk >= cap[k]) return false;
   }
   return true;
 }
 function slotOk(date, start, dur) {
-  if (start < CONFIG.openHour * 60 || start + dur > CONFIG.closeHour * 60) return false;
+  if (start < CONFIG.openHour * 60 || start + dur > closeMin(date)) return false;
+  for (const [a, b] of CONFIG.breaks) if (start < b && start + dur > a) return false;
   if (date === dateKey(new Date()) && start <= nowMin()) return false;
-  return slotFree(date, start, dur);
+  return slotFree(date, start, dur, S.gender, curKind());
+}
+
+function renderGenders() {
+  $("genders").replaceChildren(...["Lelaki", "Perempuan"].map(g => el("button", { class: "chip", type: "button", role: "radio",
+    "aria-checked": String(S.gender === g), onclick: () => { S.gender = g; renderGenders(); renderTimes(); update(); } }, g)));
 }
 
 function renderTimes() {
-  const dur = durOf(), close = CONFIG.closeHour * 60;
+  const dur = durOf(), close = closeMin(S.date);
   if (S.time && !slotOk(S.date, toMin(S.time), dur)) S.time = null;
   const groups = [["Pagi", 0, 720], ["Petang", 720, 1140], ["Malam", 1140, 1440]];
   const out = [];
@@ -558,6 +576,7 @@ function renderTimes() {
     const btns = [];
     for (let m = Math.max(a, CONFIG.openHour * 60); m < Math.min(b, close); m += CONFIG.slotStep) {
       if (m + dur > close) continue;
+      if (CONFIG.breaks.some(([x, y]) => m >= x && m < y)) continue;
       const label = toHHMM(m), ok = slotOk(S.date, m, dur);
       btns.push(el("button", { class: "time", type: "button", role: "radio", disabled: !ok,
         "aria-checked": String(S.time === label), title: ok ? "" : "Tidak tersedia",
@@ -571,6 +590,7 @@ function renderTimes() {
   note.className = "slot-note";
   if (av && av.status === "loading") note.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), "Menyemak slot yang masih kosong…");
   else if (av && av.status === "error") { note.className = "slot-note warn"; note.textContent = "Tak dapat semak slot yang penuh sekarang. Admin akan sahkan masa melalui WhatsApp."; }
+  else if (!S.gender) note.replaceChildren("Pilih ", el("b", {}, "jantina"), " dahulu supaya slot terapis (lelaki / perempuan) yang kosong dapat disemak.");
   else note.replaceChildren(calc() ? "Rawatan ini mengambil " : "Pilih rawatan dahulu. Tempoh asas ", el("b", {}, durLabel(dur)), ". Slot yang penuh atau dah lepas tidak boleh dipilih.");
 }
 
@@ -592,7 +612,7 @@ function calc() {
 
 const phoneOk = () => $("fPhone").value.replace(/\D/g, "").length >= 9;
 const step1 = () => !!calc();
-const step2 = () => !!(S.date && S.time);
+const step2 = () => !!(S.gender && S.date && S.time);
 const step3 = () => !!$("fName").value.trim() && phoneOk();
 const step4 = () => $("fPaid").checked;
 
@@ -612,15 +632,15 @@ function message() {
   L.push("");
   L.push("Nama: " + $("fName").value.trim());
   L.push("Telefon: " + $("fPhone").value.trim());
-  if ($("fGender").value) L.push("Jantina: " + $("fGender").value);
-  L.push("Terapis: " + $("fTherapist").value);
+  if (S.gender) L.push("Jantina: " + S.gender);
   if ($("fNote").value.trim()) L.push("Catatan: " + $("fNote").value.trim());
   return L.join("\n");
 }
 
 function problems() {
-  const p = [], c = calc(), g = $("fGender").value;
+  const p = [], c = calc(), g = S.gender;
   if (!c) p.push("pilih rawatan");
+  if (!g) p.push("pilih jantina");
   if (!S.time) p.push("pilih masa");
   if (!$("fName").value.trim()) p.push("isi nama");
   if (!phoneOk()) p.push("isi no. telefon");
@@ -712,8 +732,8 @@ function bookingData() {
     nama,
     telefon: $("fPhone").value.trim(),
     kod: bookingCode(),
-    jantina: $("fGender").value,
-    terapis: $("fTherapist").value,
+    jantina: S.gender,
+    terapis: S.gender === "Perempuan" ? "Terapis perempuan" : "Terapis lelaki",
     catatan: $("fNote").value.trim()
   };
 }
@@ -724,7 +744,7 @@ function saveToSheet() {
   if (key === sentKey) return;          // tempahan sama sudah dihantar
   sentKey = key;
   const av = AV[S.date];                 // tandakan slot ini penuh di skrin ini
-  if (av) av.booked.push({ start: toMin(S.time), dur: durOf() });
+  if (av) av.booked.push({ start: toMin(S.time), dur: durOf(), g: S.gender, k: curKind() });
   try {
     fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", keepalive: true,
       headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(d) }).catch(() => {});
@@ -746,7 +766,7 @@ $("copyBtn").addEventListener("click", async () => {
 $("barBtn").addEventListener("click", () => $("summary").scrollIntoView({ behavior: "smooth", block: "start" }));
 if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { $("bar").dataset.hide = e.isIntersecting ? "1" : "0"; }).observe($("summary"));
 
-["fName", "fPhone", "fGender", "fTherapist", "fNote", "fPaid"].forEach(id => $(id).addEventListener("input", update));
+["fName", "fPhone", "fNote", "fPaid"].forEach(id => $(id).addEventListener("input", update));
 $("fPaid").addEventListener("change", update);
 $("copyAcct").addEventListener("click", async () => {
   const b = $("copyAcct");
@@ -757,7 +777,7 @@ $("copyAcct").addEventListener("click", async () => {
 $("form").addEventListener("submit", (e) => e.preventDefault());
 
 $("waNum").textContent = prettyNum();
-renderCats(); renderList(); renderDates(); renderTimes(); update(); loadAvail(S.date);
+renderCats(); renderList(); renderGenders(); renderDates(); renderTimes(); update(); loadAvail(S.date);
 </script>
 <!--PAGE-END-->
 </body>
