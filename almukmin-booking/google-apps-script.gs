@@ -12,6 +12,14 @@
  * 4. Salin "Web app URL" (berakhir dengan /exec) dan masukkan dalam
  *    CONFIG.sheetUrl dalam index.html.
  *
+ * Bila kod ini dikemas kini: Deploy > Manage deployments > (pensel) Edit >
+ * Version: New version > Deploy. URL /exec kekal sama.
+ *
+ * Web booking juga membaca slot yang sudah ditempah (GET ?date=yyyy-mm-dd)
+ * supaya slot penuh tidak boleh dipilih. Hanya masa dan tempoh dihantar,
+ * tiada nama atau nombor telefon. Tukar Status kepada "Batal" untuk
+ * membuka semula slot.
+ *
  * Setiap tempahan masuk sebagai satu baris baru dalam tab pertama sheet.
  * Baris tajuk dibuat automatik jika sheet masih kosong.
  */
@@ -33,6 +41,9 @@ const COLUMNS = [
   ['Jantina',         d => d.jantina],
   ['Pilihan terapis', d => d.terapis],
   ['Catatan',         d => d.catatan],
+  ['Tempoh (minit)',  d => Number(d.tempoh) || 60],
+  ['Deposit',         d => d.deposit],
+  ['Status',          d => 'Baru'],     // tukar kepada "Batal" untuk buka semula slot
 ];
 
 function doPost(e) {
@@ -43,11 +54,7 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheets()[0];
 
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(COLUMNS.map(c => c[0]));
-      sh.getRange(1, 1, 1, COLUMNS.length).setFontWeight('bold');
-      sh.setFrozenRows(1);
-    }
+    ensureHeader(sh);
 
     const row = COLUMNS.map(c => { const v = c[1](d); return v == null ? '' : v; });
     sh.appendRow(row);
@@ -61,9 +68,52 @@ function doPost(e) {
   }
 }
 
-function doGet() {
-  return json({ ok: true, info: 'Al Mukmin Therapy booking endpoint' });
+function ensureHeader(sh) {
+  const names = COLUMNS.map(c => c[0]);
+  if (sh.getLastRow() === 0) sh.appendRow(names);
+  else if (sh.getLastColumn() < names.length || sh.getRange(1, 1).getValue() !== names[0]) {
+    sh.getRange(1, 1, 1, names.length).setValues([names]);
+  }
+  sh.getRange(1, 1, 1, names.length).setFontWeight('bold');
+  sh.setFrozenRows(1);
 }
+
+// GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60 }] }
+function doGet(e) {
+  const date = e && e.parameter && e.parameter.date;
+  if (!date) return json({ ok: true, info: 'Al Mukmin Therapy booking endpoint' });
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const v = sh.getDataRange().getValues();
+  if (v.length < 2) return json({ ok: true, booked: [] });
+  const h = v[0].map(String);
+  const iD = h.indexOf('Tarikh rawatan'), iS = h.indexOf('Slot masa');
+  const iT = h.indexOf('Tempoh (minit)'), iSt = h.indexOf('Status');
+  if (iD < 0 || iS < 0) return json({ ok: true, booked: [] });
+  const booked = [];
+  for (let r = 1; r < v.length; r++) {
+    const row = v[r];
+    let d = row[iD];
+    if (d instanceof Date) d = Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
+    if (String(d).trim() !== date) continue;
+    if (iSt >= 0 && /batal/i.test(String(row[iSt]))) continue;
+    const m = parseSlot(row[iS]);
+    if (m == null) continue;
+    booked.push({ start: pad(Math.floor(m / 60)) + ':' + pad(m % 60), dur: (iT >= 0 && Number(row[iT])) || 60 });
+  }
+  return json({ ok: true, booked: booked });
+}
+
+// "3:30 ptg" -> 930 (minit dari tengah malam)
+function parseSlot(s) {
+  if (s instanceof Date) return s.getHours() * 60 + s.getMinutes();
+  const m = String(s).trim().match(/^(\d{1,2}):(\d{2})\s*(pg|ptg|mlm)?/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3] && /ptg|mlm/i.test(m[3])) h += 12;
+  return h * 60 + Number(m[2]);
+}
+
+function pad(n) { return (n < 10 ? '0' : '') + n; }
 
 function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);

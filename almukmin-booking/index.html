@@ -56,14 +56,14 @@ button { cursor: pointer; }
 
 /* ---------- Progress ---------- */
 .progress-wrap { margin-top: -26px; position: relative; }
-.progress { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+.progress { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
 .progress li { display: flex; align-items: center; gap: 10px; padding: 14px 16px; font-size: 13.5px; font-weight: 600; color: var(--muted); min-width: 0; }
 .progress li + li { border-left: 1px solid var(--line); }
 .progress .dot { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 12px; flex: none; }
 .progress li.done { color: var(--ink); }
 .progress li.done .dot { background: var(--green); border-color: var(--green); color: var(--on-green); }
 .progress .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 520px) { .progress li { padding: 12px 10px; gap: 8px; font-size: 12.5px; } }
+@media (max-width: 520px) { .progress li { flex-direction: column; justify-content: center; padding: 10px 4px; gap: 4px; font-size: 11.5px; text-align: center; } .progress .lbl { max-width: 100%; } }
 
 /* ---------- Layout ---------- */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; padding-block: 24px 72px; align-items: start; }
@@ -132,6 +132,35 @@ button { cursor: pointer; }
 .time:hover:not(:disabled) { border-color: var(--line-strong); }
 .time[aria-checked="true"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .time:disabled { opacity: .35; cursor: not-allowed; text-decoration: line-through; }
+.slot-note { margin: 0; font-size: 13px; color: var(--muted); }
+.slot-note b { color: var(--ink); font-weight: 600; }
+.slot-note.warn { color: var(--danger); }
+.spin { display: inline-block; vertical-align: -2px; margin-right: 8px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--gold); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Deposit */
+.pay { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 600px) { .pay { grid-template-columns: minmax(0, 1fr); } }
+.qr-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; justify-items: center; gap: 8px; background: var(--surface-2); }
+.qr-card img { width: 100%; max-width: 200px; aspect-ratio: 1; border-radius: 8px; background: #fff; image-rendering: pixelated; }
+.qr-card .k { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+.qr-card .v { font-weight: 700; font-size: 14px; }
+.bank { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.bank div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; font-size: 14px; }
+.bank div + div { border-top: 1px solid var(--line); }
+.bank dt { color: var(--muted); }
+.bank dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.acct { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.acct span { font-variant-numeric: tabular-nums; letter-spacing: .04em; user-select: all; }
+.mini { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+.dep-amt { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--gold-tint); border-radius: 12px; }
+.dep-amt span:first-child { font-size: 13px; font-weight: 600; }
+.dep-amt .num { font-size: 26px; font-weight: 800; color: var(--green); }
+.pay-steps { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--muted); display: grid; gap: 4px; }
+.pay-steps b { color: var(--ink); }
+.paid { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; }
+.paid input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--green); flex: none; }
+.paid:has(input:checked) { border-color: var(--green); background: var(--green-tint); }
 @media (max-width: 520px) { .slot-group { grid-template-columns: 1fr; gap: 6px; } .slot-group .g { padding: 0; } }
 
 /* Form */
@@ -207,6 +236,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
     <li><span class="dot">1</span><span class="lbl">Rawatan</span></li>
     <li><span class="dot">2</span><span class="lbl">Tarikh &amp; masa</span></li>
     <li><span class="dot">3</span><span class="lbl">Maklumat</span></li>
+    <li><span class="dot">4</span><span class="lbl">Deposit</span></li>
   </ol>
 </div>
 
@@ -240,6 +270,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
           <p class="sub-h">Masa</p>
           <div class="slots" id="slots"></div>
         </div>
+        <p class="slot-note" id="slotNote"></p>
       </div>
     </section>
 
@@ -261,6 +292,38 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
         </form>
       </div>
     </section>
+
+    <section class="panel" id="p4" aria-labelledby="h4">
+      <div class="panel-head">
+        <span class="step-no">4</span>
+        <div><h2 id="h4">Deposit tempahan</h2><p>Bayar RM10 untuk sahkan slot anda</p></div>
+        <span class="state" id="st4"></span>
+      </div>
+      <div class="panel-body">
+        <div class="pay">
+          <div class="qr-card">
+            <span class="k">Imbas DuitNow QR</span>
+            <img src="duitnow-qr.png" alt="DuitNow QR untuk AA THERAPHY" width="200" height="200">
+            <span class="v">AA THERAPHY</span>
+          </div>
+          <div style="display:grid; gap:14px; min-width:0">
+            <div class="dep-amt"><span>Deposit perlu dibayar</span><span class="num">RM10</span></div>
+            <dl class="bank" style="margin:0">
+              <div><dt>Bank</dt><dd>Maybank</dd></div>
+              <div><dt>Nama akaun</dt><dd>AA HEALTH THERAPHY</dd></div>
+              <div><dt>No. akaun</dt><dd class="acct"><span id="acctNo">557410618036</span><button class="mini" id="copyAcct" type="button">Salin</button></dd></div>
+            </dl>
+            <ol class="pay-steps">
+              <li>Imbas QR atau buat pindahan bank sebanyak <b>RM10</b>.</li>
+              <li>Pastikan nama penerima <b>AA THERAPHY</b> sebelum bayar.</li>
+              <li>Simpan resit dan lampirkan dalam WhatsApp selepas hantar tempahan.</li>
+            </ol>
+          </div>
+        </div>
+        <label class="paid" for="fPaid"><input type="checkbox" id="fPaid"><span>Saya telah membayar deposit RM10 dan akan menghantar resit melalui WhatsApp.</span></label>
+        <p class="fine" style="margin:0; font-size:12.5px; color:var(--muted)">Deposit akan ditolak daripada jumlah bayaran. Baki dibayar semasa rawatan.</p>
+      </div>
+    </section>
   </div>
 
   <aside class="summary" id="summary" aria-labelledby="sumTitle">
@@ -273,7 +336,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
       <p class="todo" id="todo"></p>
       <button class="btn btn-ghost" id="copyBtn" type="button">Salin mesej tempahan</button>
       <div class="wa"><span>WhatsApp admin</span><span class="n" id="waNum"></span></div>
-      <p class="notice">Tempahan sah selepas admin membalas dan mengesahkan slot anda.</p>
+      <p class="notice">Tempahan sah selepas admin menyemak resit deposit dan mengesahkan slot anda.</p>
       <div class="done-box" id="done" hidden></div>
     </div>
   </aside>
@@ -298,6 +361,10 @@ const CONFIG = {
   openHour: 10, closeHour: 19,     // buka 10 pagi, tutup 7 petang (slot terakhir 6:00 ptg)
   closedDays: [0],                 // Ahad cuti. 0=Ahad … 6=Sabtu, cth. [5] untuk tutup hari Jumaat
   daysAhead: 21,
+  slotStep: 30,                    // slot setiap 30 minit
+  capacity: 1,                     // berapa pelanggan boleh dirawat serentak dalam satu slot
+  deposit: 10,                     // deposit (RM) untuk sahkan tempahan
+  acupuncture: 50,                 // add-on Acupuncture 10 jarum (RM)
   sheetUrl: "https://script.google.com/macros/s/AKfycbxVfAVugEVW-z08foVBgCL_mDUrNDZ8tLp47RRG8cNHWJytoYvNPmjgq4UFqtH9CXAO/exec"                     // URL Web App Google Apps Script (/exec). Kosong = tidak simpan ke Sheet
 };
 
@@ -309,8 +376,8 @@ const CATS = [
     { id: "u2", name: "Sport Massage / Urutan Minyak", meta: "Full body", price: 127 },
     { id: "u3", name: "Urutan Peranakan", meta: "Full body · untuk wanita", price: 127, women: true },
     { id: "u4", name: "Urutan Separuh Badan", meta: "Half body massage", price: 97 },
-    { id: "u5", name: "Urutan Kaki", meta: "Reflexology", price: 49 },
-    { id: "u6", name: "Urutan Bahu dan Kepala", price: 49 }
+    { id: "u5", name: "Urutan Kaki", meta: "Reflexology", price: 49, dur: 30 },
+    { id: "u6", name: "Urutan Bahu dan Kepala", price: 49, dur: 30 }
   ]},
   { id: "bekam", name: "Bekam", note: "Bekam angin, bekam ais, bekam basah dan ruqyah.", items: [
     { id: "b1", name: "Bekam Angin", meta: "21 cup", price: 97 },
@@ -318,7 +385,7 @@ const CATS = [
     { id: "b3", name: "Bekam Basah", meta: "15 cup", price: 97 },
     { id: "b4", name: "Bekam Basah", meta: "21 cup", price: 130 },
     { id: "b5", name: "Bekam Basah + Ruqyah", meta: "21 cup", price: 130 },
-    { id: "b6", name: "Bekam Kepala", meta: "4 cup", price: 50 }
+    { id: "b6", name: "Bekam Kepala", meta: "4 cup", price: 50, dur: 30 }
   ]},
   { id: "gasgas", name: "Gasgas", note: "Untuk gastrik, angin, sembelit, GERD dan stress. Setiap sesi 1 jam.", items: [
     { id: "g1", name: "Gasgas Tahap 1", meta: "Acupressure 148 point", price: 127 },
@@ -329,7 +396,10 @@ const CATS = [
   { id: "shock", name: "Shockwave", note: "Rawatan shockwave untuk sakit otot, sendi dan saraf.", items: [
     { id: "s1", name: "Shockwave Basic", meta: "1x sesi", price: 127, unit: "sesi" },
     { id: "s2", name: "Shockwave Wellness", meta: "3x sesi · tempoh 3 bulan", price: 300, was: 381, sessions: 3 },
-    { id: "s3", name: "Shockwave Intensive", meta: "5x sesi · tempoh 6 bulan", price: 500, was: 635, sessions: 5 }
+    { id: "s3", name: "Shockwave Intensive", meta: "5x sesi + FREE 1x sesi · tempoh 6 bulan", price: 500, was: 635, sessions: 6 }
+  ]},
+  { id: "ruqyah", name: "Ruqyah", note: "Rawatan ruqyah syar'iyyah, 15 minit.", items: [
+    { id: "r1", name: "Ruqyah", price: 30, dur: 30, durText: "15 minit" }
   ]},
   { id: "pakej", name: "Pakej Rawatan", note: "Pilih Urut Pasak, Sport Massage atau Bekam Full Body. Boleh tambah Shockwave RM40 setiap sesi.", items: [
     { id: "p1", name: "Basic Package", meta: "1x sesi rawatan", price: 127, unit: "sesi", choose: true, addon: true },
@@ -344,7 +414,7 @@ const CATS = [
 ];
 
 /* ===== State ===== */
-const S = { cat: "urut", item: null, main: null, addon: false, date: null, time: null };
+const S = { cat: "urut", item: null, main: null, addon: false, acu: false, date: null, time: null };
 const $ = (id) => document.getElementById(id);
 const rm = (n) => "RM" + n.toLocaleString("en-MY");
 const DAYS = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
@@ -381,19 +451,19 @@ function renderList() {
       class: "row", type: "button", role: "radio", "aria-checked": String(sel),
       onclick: () => {
         if (S.item !== i.id) { S.item = i.id; S.main = i.choose ? MAIN3[0] : null; if (!i.addon) S.addon = false; }
-        renderList(); update();
+        renderList(); renderTimes(); update();
       }
     },
       el("span", { class: "radio", "aria-hidden": "true" }),
       el("span", { class: "row-main" },
         el("span", { class: "row-name" }, i.name),
-        i.meta ? el("span", { class: "row-meta" }, i.meta) : null,
+        el("span", { class: "row-meta" }, [i.meta, i.durText || durLabel(i.dur || 60)].filter(Boolean).join(" · ")),
         tags.length ? el("span", { class: "tags" }, tags.map(t => el("span", { class: "tag" }, t))) : null),
       el("span", { class: "row-price" },
         el("span", { class: "num" }, rm(i.price)),
         i.was ? el("s", {}, rm(i.was)) : (i.unit ? el("small", {}, "/ " + i.unit) : null))
     ));
-    if (sel && (i.choose || i.addon)) {
+    if (sel) {
       const ex = el("div", { class: "row-extra" });
       if (i.choose) {
         ex.append(el("div", { class: "extra-label" }, "Rawatan utama"));
@@ -406,6 +476,10 @@ function renderList() {
         cb.checked = S.addon;
         ex.append(el("label", { class: "check", for: "fAddon" }, cb, "Tambah Shockwave (RM40 setiap sesi)"));
       }
+      if (!i.choose && !i.addon) ex.append(el("div", { class: "extra-label" }, "Tambahan"));
+      const acu = el("input", { type: "checkbox", id: "fAcu", onchange: (e) => { S.acu = e.target.checked; update(); } });
+      acu.checked = S.acu;
+      ex.append(el("label", { class: "check", for: "fAcu" }, acu, "Tambah Acupuncture 10 jarum (RM" + CONFIG.acupuncture + ")"));
       wrap.append(ex);
     }
     return wrap;
@@ -420,12 +494,12 @@ function renderDates() {
   for (let n = 0; n < CONFIG.daysAhead; n++) {
     const d = new Date(today); d.setDate(today.getDate() + n);
     if (CONFIG.closedDays.includes(d.getDay())) continue;
-    if (n === 0 && new Date().getHours() >= CONFIG.closeHour - 1) continue;
+    if (n === 0 && nowMin() >= CONFIG.closeHour * 60 - CONFIG.slotStep) continue;
     const k = dateKey(d);
     if (!S.date) S.date = k;
     out.push(el("button", { class: "date", type: "button", role: "radio", "aria-checked": String(S.date === k),
       "aria-label": DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()],
-      onclick: () => { S.date = k; S.time = null; renderDates(); renderTimes(); update(); } },
+      onclick: () => { S.date = k; S.time = null; renderDates(); renderTimes(); update(); loadAvail(k); } },
       el("span", { class: "dw" }, n === 0 ? "Hari ini" : DAYS[d.getDay()].slice(0, 3)),
       el("span", { class: "dd num" }, String(d.getDate())),
       el("span", { class: "dm" }, MONTHS[d.getMonth()])));
@@ -433,26 +507,71 @@ function renderDates() {
   $("dates").replaceChildren(...out);
 }
 
-function fmt12(h) { const ap = h < 12 ? "pg" : h < 19 ? "ptg" : "mlm"; return (h % 12 || 12) + ":00 " + ap; }
+const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+const pad2 = (n) => String(n).padStart(2, "0");
+const toHHMM = (m) => pad2(Math.floor(m / 60)) + ":" + pad2(m % 60);
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+function fmtMin(m) { const h = Math.floor(m / 60), ap = h < 12 ? "pg" : h < 19 ? "ptg" : "mlm"; return (h % 12 || 12) + ":" + pad2(m % 60) + " " + ap; }
+const fmtTime = (t) => fmtMin(toMin(t));
+function durLabel(d) { return d >= 60 ? (d / 60) + " jam" : d + " minit"; }
+function durOf() { const c = calc(); return c ? (c.f.item.dur || 60) : 60; }
+
+/* Slot yang sudah ditempah (dibaca dari Google Sheet) */
+const AV = {};
+async function loadAvail(date, force) {
+  if (!date) return;
+  if (!CONFIG.sheetUrl) { AV[date] = { status: "ok", booked: [], at: Date.now() }; return; }
+  const cur = AV[date];
+  if (!force && cur && (cur.status === "loading" || (cur.status === "ok" && Date.now() - cur.at < 60000))) return;
+  AV[date] = { status: "loading", booked: cur ? cur.booked : [], at: Date.now() };
+  if (S.date === date) renderTimes();
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(CONFIG.sheetUrl + "?date=" + encodeURIComponent(date), { signal: ctl.signal });
+    const j = await r.json();
+    if (!j.ok || !Array.isArray(j.booked)) throw new Error("bad");
+    AV[date] = { status: "ok", booked: j.booked.map(b => ({ start: toMin(b.start), dur: +b.dur || 60 })), at: Date.now() };
+  } catch { AV[date] = { status: "error", booked: [], at: Date.now() }; }
+  finally { clearTimeout(t); }
+  if (S.date === date) { renderTimes(); update(); }
+}
+function slotFree(date, start, dur) {
+  const av = AV[date]; if (!av) return true;
+  for (let b = start; b < start + dur; b += CONFIG.slotStep) {
+    let n = 0; for (const x of av.booked) if (b >= x.start && b < x.start + x.dur) n++;
+    if (n >= CONFIG.capacity) return false;
+  }
+  return true;
+}
+function slotOk(date, start, dur) {
+  if (start < CONFIG.openHour * 60 || start + dur > CONFIG.closeHour * 60) return false;
+  if (date === dateKey(new Date()) && start <= nowMin()) return false;
+  return slotFree(date, start, dur);
+}
 
 function renderTimes() {
-  const now = new Date();
-  const isToday = S.date === dateKey(now);
-  const groups = [["Pagi", 0, 12], ["Petang", 12, 19], ["Malam", 19, 24]];
+  const dur = durOf(), close = CONFIG.closeHour * 60;
+  if (S.time && !slotOk(S.date, toMin(S.time), dur)) S.time = null;
+  const groups = [["Pagi", 0, 720], ["Petang", 720, 1140], ["Malam", 1140, 1440]];
   const out = [];
   for (const [g, a, b] of groups) {
     const btns = [];
-    for (let h = Math.max(a, CONFIG.openHour); h < Math.min(b, CONFIG.closeHour); h++) {
-      const label = String(h).padStart(2, "0") + ":00";
-      const past = isToday && h <= now.getHours();
-      btns.push(el("button", { class: "time", type: "button", role: "radio", disabled: past,
-        "aria-checked": String(S.time === label),
-        onclick: () => { S.time = label; renderTimes(); update(); } }, fmt12(h)));
+    for (let m = Math.max(a, CONFIG.openHour * 60); m < Math.min(b, close); m += CONFIG.slotStep) {
+      if (m + dur > close) continue;
+      const label = toHHMM(m), ok = slotOk(S.date, m, dur);
+      btns.push(el("button", { class: "time", type: "button", role: "radio", disabled: !ok,
+        "aria-checked": String(S.time === label), title: ok ? "" : "Tidak tersedia",
+        onclick: () => { S.time = label; renderTimes(); update(); } }, fmtMin(m)));
     }
     if (btns.length) out.push(el("div", { class: "slot-group" }, el("span", { class: "g" }, g),
       el("div", { class: "times", role: "radiogroup", "aria-label": "Masa " + g }, btns)));
   }
   $("slots").replaceChildren(...out);
+  const av = AV[S.date], note = $("slotNote");
+  note.className = "slot-note";
+  if (av && av.status === "loading") note.replaceChildren(el("span", { class: "spin", "aria-hidden": "true" }), "Menyemak slot yang masih kosong…");
+  else if (av && av.status === "error") { note.className = "slot-note warn"; note.textContent = "Tak dapat semak slot yang penuh sekarang. Admin akan sahkan masa melalui WhatsApp."; }
+  else note.replaceChildren(calc() ? "Rawatan ini mengambil " : "Pilih rawatan dahulu. Tempoh asas ", el("b", {}, durLabel(dur)), ". Slot yang penuh atau dah lepas tidak boleh dipilih.");
 }
 
 function prettyDate(k) {
@@ -466,23 +585,29 @@ function calc() {
   if (!f) return null;
   const sessions = f.item.sessions || 1;
   const addon = S.addon ? 40 * sessions : 0;
-  return { f, sessions, addon, total: f.item.price + addon, save: f.item.was ? f.item.was - f.item.price : 0 };
+  const acu = S.acu ? CONFIG.acupuncture : 0;
+  const total = f.item.price + addon + acu;
+  return { f, sessions, addon, acu, total, deposit: CONFIG.deposit, balance: Math.max(0, total - CONFIG.deposit), save: f.item.was ? f.item.was - f.item.price : 0 };
 }
 
 const phoneOk = () => $("fPhone").value.replace(/\D/g, "").length >= 9;
 const step1 = () => !!calc();
 const step2 = () => !!(S.date && S.time);
 const step3 = () => !!$("fName").value.trim() && phoneOk();
+const step4 = () => $("fPaid").checked;
 
 function message() {
   const c = calc(); if (!c) return "";
   const L = ["Assalamualaikum Al Mukmin Therapy, saya ingin membuat tempahan:", "",
-    "Rawatan: " + c.f.item.name + (c.f.item.meta ? " (" + c.f.item.meta + ")" : "")];
+    "Rawatan: " + c.f.item.name + (c.f.item.meta || c.f.item.durText ? " (" + (c.f.item.meta || c.f.item.durText) + ")" : "")];
   if (S.main) L.push("Rawatan utama: " + S.main);
   if (S.addon) L.push("Add-on: Shockwave RM40 x " + c.sessions + " sesi");
+  if (S.acu) L.push("Add-on: Acupuncture 10 jarum RM" + CONFIG.acupuncture);
   L.push("Tarikh: " + (prettyDate(S.date) || "-"));
-  L.push("Masa: " + (S.time ? fmt12(+S.time.slice(0, 2)) : "-"));
+  L.push("Masa: " + (S.time ? fmtTime(S.time) : "-") + " (" + durLabel(durOf()) + ")");
   L.push("Jumlah: " + rm(c.total));
+  L.push("Deposit: " + rm(c.deposit) + " sudah dibayar (resit dilampirkan)");
+  L.push("Baki: " + rm(c.balance));
   if (bookingCode()) L.push("Kod tempahan: " + bookingCode());
   L.push("");
   L.push("Nama: " + $("fName").value.trim());
@@ -501,20 +626,21 @@ function problems() {
   if (!phoneOk()) p.push("isi no. telefon");
   if (c && c.f.cat.men && g === "Perempuan") p.push("Rawatan Batin untuk lelaki sahaja");
   if (c && c.f.item.women && g === "Lelaki") p.push("Urutan Peranakan untuk wanita sahaja");
+  if (!$("fPaid").checked) p.push("bayar deposit RM" + CONFIG.deposit + " dan tandakan kotak deposit");
   return p;
 }
 
 function update() {
   const c = calc();
-  const done = [step1(), step2(), step3()];
+  const done = [step1(), step2(), step3(), step4()];
   [...$("progress").children].forEach((li, i) => li.classList.toggle("done", done[i]));
-  ["p1", "p2", "p3"].forEach((id, i) => { $(id).classList.toggle("done", done[i]); $("st" + (i + 1)).textContent = done[i] ? "✓ Lengkap" : ""; });
+  ["p1", "p2", "p3", "p4"].forEach((id, i) => { $(id).classList.toggle("done", done[i]); $("st" + (i + 1)).textContent = done[i] ? "✓ Lengkap" : ""; });
 
   const rows = [
     ["Rawatan", c ? c.f.item.name : null],
     c && S.main ? ["Utama", S.main] : null,
     ["Tarikh", prettyDate(S.date)],
-    ["Masa", S.time ? fmt12(+S.time.slice(0, 2)) : null],
+    ["Masa", S.time ? fmtTime(S.time) + " · " + durLabel(durOf()) : null],
     ["Nama", $("fName").value.trim() || null]
   ].filter(Boolean);
   $("sumRows").replaceChildren(...rows.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", { class: v ? "" : "empty" }, v || "Belum dipilih"))));
@@ -523,7 +649,10 @@ function update() {
   if (c) {
     lines.push(el("div", {}, el("span", {}, c.f.item.name), el("span", {}, rm(c.f.item.price))));
     if (c.addon) lines.push(el("div", {}, el("span", {}, "Shockwave × " + c.sessions + " sesi"), el("span", {}, rm(c.addon))));
+    if (c.acu) lines.push(el("div", {}, el("span", {}, "Acupuncture 10 jarum"), el("span", {}, rm(c.acu))));
     if (c.save) lines.push(el("div", { class: "save" }, el("span", {}, "Anda jimat"), el("span", {}, rm(c.save))));
+    lines.push(el("div", {}, el("span", {}, "Deposit (bayar sekarang)"), el("span", {}, rm(c.deposit))));
+    lines.push(el("div", {}, el("span", {}, "Baki semasa rawatan"), el("span", {}, rm(c.balance))));
   }
   $("lines").replaceChildren(...lines);
   $("lines").hidden = !lines.length;
@@ -544,7 +673,7 @@ const SHEET_NAMES = {
   u1: "Terapi Urut Pasak", u2: "Sport Massage Full Body", u3: "Urutan Peranakan Full Body", u4: "Urutan Separuh Badan",
   u5: "Urutan Kaki (Reflexology)", u6: "Urutan Bahu dan Kepala",
   b1: "Bekam Angin 21 Cup", b2: "Bekam Angin + Bekam Ais 21 Cup", b3: "Bekam Basah 15 Cup", b4: "Bekam Basah 21 Cup",
-  b5: "Bekam Basah 21 Cup + Ruqyah", b6: "Bekam Kepala 4 Cup",
+  b5: "Bekam Basah 21 Cup + Ruqyah", b6: "Bekam Kepala 4 Cup", r1: "Ruqyah 15 Minit",
   g1: "Gasgas Tahap 1", g2: "Gasgas Tahap 2", g3: "Gasgas Tahap 3", g4: "Pakej Gasgas 3 Sesi",
   s1: "Shockwave", s2: "Pakej Shockwave Wellness", s3: "Pakej Shockwave Intensive",
   p1: "Pakej Rawatan Basic", p2: "Pakej Rawatan Wellness", p3: "Pakej Rawatan Intensive",
@@ -555,6 +684,7 @@ function rawatanLabel() {
   let r = SHEET_NAMES[c.f.item.id] || c.f.item.name;
   if (S.main) r += " - " + S.main;
   if (S.addon) r += " + Shockwave";
+  if (S.acu) r += " + Acupuncture 10 Jarum";
   return r;
 }
 function bookingCode() {
@@ -575,7 +705,9 @@ function bookingData() {
     namaPendek: shortName(nama),
     rawatan: rawatanLabel(),
     tarikh: S.date || "",
-    slot: S.time ? fmt12(+S.time.slice(0, 2)) : "",
+    slot: S.time ? fmtTime(S.time) : "",
+    tempoh: durOf(),
+    deposit: "RM" + c.deposit + " (semak resit)",
     jumlah: c.total,
     nama,
     telefon: $("fPhone").value.trim(),
@@ -591,6 +723,8 @@ function saveToSheet() {
   const key = JSON.stringify(d);
   if (key === sentKey) return;          // tempahan sama sudah dihantar
   sentKey = key;
+  const av = AV[S.date];                 // tandakan slot ini penuh di skrin ini
+  if (av) av.booked.push({ start: toMin(S.time), dur: durOf() });
   try {
     fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", keepalive: true,
       headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(d) }).catch(() => {});
@@ -600,7 +734,7 @@ function saveToSheet() {
 $("waBtn").addEventListener("click", (e) => {
   if (problems().length) { e.preventDefault(); return; }
   saveToSheet();
-  showDone("WhatsApp dibuka. Tekan Hantar dalam WhatsApp untuk menghantar tempahan.", message());
+  showDone("WhatsApp dibuka. Tekan Hantar, kemudian lampirkan resit deposit RM" + CONFIG.deposit + " dalam chat yang sama.", message());
 });
 $("copyBtn").addEventListener("click", async () => {
   if (problems().length) return;
@@ -612,11 +746,18 @@ $("copyBtn").addEventListener("click", async () => {
 $("barBtn").addEventListener("click", () => $("summary").scrollIntoView({ behavior: "smooth", block: "start" }));
 if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { $("bar").dataset.hide = e.isIntersecting ? "1" : "0"; }).observe($("summary"));
 
-["fName", "fPhone", "fGender", "fTherapist", "fNote"].forEach(id => $(id).addEventListener("input", update));
+["fName", "fPhone", "fGender", "fTherapist", "fNote", "fPaid"].forEach(id => $(id).addEventListener("input", update));
+$("fPaid").addEventListener("change", update);
+$("copyAcct").addEventListener("click", async () => {
+  const b = $("copyAcct");
+  try { await navigator.clipboard.writeText($("acctNo").textContent); b.textContent = "Disalin"; }
+  catch { const r = document.createRange(); r.selectNodeContents($("acctNo")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Dipilih"; }
+  setTimeout(() => { b.textContent = "Salin"; }, 1800);
+});
 $("form").addEventListener("submit", (e) => e.preventDefault());
 
 $("waNum").textContent = prettyNum();
-renderCats(); renderList(); renderDates(); renderTimes(); update();
+renderCats(); renderList(); renderDates(); renderTimes(); update(); loadAvail(S.date);
 </script>
 <!--PAGE-END-->
 </body>
