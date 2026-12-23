@@ -829,7 +829,7 @@ async function adminSave() {
       loadAvail(S.date, true); renderTimes(); update(); $("p1").scrollIntoView({ behavior: "smooth" });
     } }, "Tempahan baru"));
   } else {
-    showDone("Tempahan tidak tersimpan.", "Semak PIN admin dan sambungan internet, kemudian cuba lagi.");
+    showDone("Tempahan tidak tersimpan.", "Semak sambungan internet. Jika sesi sudah tamat, log keluar dan log masuk semula, kemudian cuba lagi.");
   }
   update();
 }

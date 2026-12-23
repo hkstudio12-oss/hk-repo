@@ -28,11 +28,14 @@
 
 const TZ = 'Asia/Kuala_Lumpur';
 
-// PIN admin TIDAK disimpan dalam kod ini (repo GitHub boleh dilihat orang).
+// KOD DAFTAR admin TIDAK disimpan dalam kod ini (repo GitHub boleh dilihat orang).
 // Tetapkan dalam Apps Script: Project Settings (ikon gear) > Script Properties >
-// Add script property:  ADMIN_PIN  =  PIN baru anda (sekurang-kurangnya 6 digit).
-// Selagi ADMIN_PIN belum ditetapkan, mod admin dan dashboard tidak boleh dibuka.
+// Add script property:  ADMIN_PIN  =  kod daftar (sekurang-kurangnya 6 digit).
+// Kod ini hanya untuk MENDAFTAR akaun admin baru. Admin log masuk dengan
+// no. telefon + kata laluan sendiri. Akaun pertama yang didaftar = Pemilik.
+// Akaun admin disimpan dalam tab "Admin" (kata laluan disimpan dalam bentuk hash).
 const ADMIN_PIN = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || '').trim();
+const SESSION_SECONDS = 21600;   // log masuk sah 6 jam
 
 // Susunan lajur: 9 lajur pertama sama seperti sheet Bekam Sports.
 const COLUMNS = [
@@ -54,6 +57,7 @@ const COLUMNS = [
   ['Status',          d => d.sumber === 'Admin' ? 'Disahkan' : 'Baru'],  // tukar kepada "Batal" untuk buka semula slot
   ['Sumber',          d => d.sumber || 'Web'],
   ['Dimasukkan oleh', d => d.sumber === 'Admin' ? (d.adminNama || '') : 'Pelanggan (web)'],
+  ['Dikemas kini oleh', d => ''],      // diisi bila admin ubah tempahan dari dashboard
 ];
 
 function doPost(e) {
@@ -61,9 +65,18 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (d.action === 'register') return reply(d.nonce, register(d));
+    if (d.action === 'login') return reply(d.nonce, login(d));
+    if (d.action === 'logout') { CacheService.getScriptCache().remove('tok:' + d.token); return json({ ok: true }); }
+    if (d.action === 'user') return setUser(d);
     if (d.action === 'status') return setStatus(d);
-    if (d.sumber === 'Admin') { const bad = checkPin(d.admin); if (bad) return json({ ok: false, error: bad }); }
-    if (d.sumber === 'Admin' && !String(d.adminNama || '').trim()) return json({ ok: false, error: 'Nama admin kosong' });
+    if (d.action === 'edit') return editBooking(d);
+    if (d.action === 'delete') return deleteBooking(d);
+    if (d.sumber === 'Admin') {
+      const u = auth(d.token || d.admin);
+      if (u.error) return json({ ok: false, error: u.error });
+      d.adminNama = u.nama;
+    }
     if (d.sumber !== 'Admin') d.sumber = 'Web';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheets()[0];
@@ -95,6 +108,8 @@ function ensureHeader(sh) {
 // GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60, g: "Lelaki", k: "gasgas" }] }
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'data') return adminData(e.parameter);
+  if (e && e.parameter && e.parameter.action === 'result') return result(e.parameter.nonce);
+  if (e && e.parameter && e.parameter.action === 'users') return listUsers(e.parameter);
   const check = e && e.parameter && e.parameter.check;
   if (check) return json({ ok: true, found: hasBooking(check, e.parameter.tel || '') });
   const date = e && e.parameter && e.parameter.date;
@@ -126,20 +141,121 @@ function doGet(e) {
 
 /* ===== Dashboard admin ===== */
 
-// Semak PIN. Selepas 5 cubaan salah, semua cubaan disekat 15 minit.
+/* ===== Akaun admin ===== */
+
+function adminSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Admin');
+  if (!sh) {
+    sh = ss.insertSheet('Admin');
+    sh.appendRow(['Nama', 'Telefon', 'Hash', 'Salt', 'Peranan', 'Aktif', 'Didaftar', 'Log masuk terakhir']);
+    sh.getRange(1, 1, 1, 8).setFontWeight('bold'); sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function normPhone(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (d.indexOf('60') === 0) d = d.slice(1);
+  return /^01\d{8,9}$/.test(d) ? d : '';
+}
+function hashPw(pw, salt) {
+  let h = salt + '|' + pw;
+  for (let i = 0; i < 300; i++) {
+    h = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h, Utilities.Charset.UTF_8)
+      .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+  }
+  return h;
+}
+function findUser(sh, tel) {
+  const v = sh.getDataRange().getValues();
+  for (let r = 1; r < v.length; r++) if (String(v[r][1]).replace(/^'/, '') === tel) return { row: r + 1, v: v[r] };
+  return null;
+}
+// Hasil register/login disimpan sekejap (60 saat) supaya web boleh membacanya dengan selamat.
+function reply(nonce, obj) {
+  if (/^[a-z0-9]{24,64}$/i.test(String(nonce || ''))) CacheService.getScriptCache().put('res:' + nonce, JSON.stringify(obj), 60);
+  return json(obj);
+}
+function result(nonce) {
+  const c = CacheService.getScriptCache(), k = 'res:' + nonce, v = c.get(k);
+  if (!v) return json({ ok: false, pending: true });
+  c.remove(k);
+  return ContentService.createTextOutput(v).setMimeType(ContentService.MimeType.JSON);
+}
+function register(d) {
+  const lock = checkPin(d.kod);
+  if (lock) return { ok: false, error: lock === 'PIN admin salah' ? 'Kod daftar salah' : lock };
+  const nama = String(d.nama || '').trim(), tel = normPhone(d.telefon), pw = String(d.password || '');
+  if (nama.length < 2) return { ok: false, error: 'Isi nama penuh.' };
+  if (!tel) return { ok: false, error: 'No. telefon tidak sah (cth. 012-345 6789).' };
+  if (pw.length < 6) return { ok: false, error: 'Kata laluan sekurang-kurangnya 6 aksara.' };
+  const sh = adminSheet();
+  if (findUser(sh, tel)) return { ok: false, error: 'No. telefon ini sudah didaftar. Sila log masuk.' };
+  const salt = Utilities.getUuid(), role = sh.getLastRow() < 2 ? 'Pemilik' : 'Admin';
+  sh.appendRow([nama, "'" + tel, hashPw(pw, salt), salt, role, 'Ya', Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), '']);
+  return login({ telefon: tel, password: pw });
+}
+function login(d) {
+  const tel = normPhone(d.telefon), c = CacheService.getScriptCache();
+  if (!tel) return { ok: false, error: 'No. telefon tidak sah.' };
+  const fk = 'lf:' + tel, fails = Number(c.get(fk) || 0);
+  if (fails >= 5) return { ok: false, error: 'Terlalu banyak cubaan salah. Cuba lagi selepas 15 minit.' };
+  const sh = adminSheet(), u = findUser(sh, tel);
+  if (!u || hashPw(String(d.password || ''), String(u.v[3])) !== String(u.v[2])) {
+    c.put(fk, String(fails + 1), 900);
+    return { ok: false, error: 'No. telefon atau kata laluan salah.' };
+  }
+  if (String(u.v[5]) !== 'Ya') return { ok: false, error: 'Akaun ini telah dinyahaktifkan. Hubungi pemilik.' };
+  c.remove(fk);
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  c.put('tok:' + token, tel, SESSION_SECONDS);
+  sh.getRange(u.row, 8).setValue(Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'));
+  return { ok: true, token: token, nama: String(u.v[0]), telefon: tel, peranan: String(u.v[4]), sah: SESSION_SECONDS };
+}
+// Semak token log masuk. Pulangkan { nama, telefon, peranan } atau { error }.
+function auth(token) {
+  if (!/^[a-f0-9]{64}$/.test(String(token || ''))) return { error: 'Sila log masuk semula.' };
+  const tel = CacheService.getScriptCache().get('tok:' + token);
+  if (!tel) return { error: 'Sesi tamat. Sila log masuk semula.' };
+  const u = findUser(adminSheet(), tel);
+  if (!u || String(u.v[5]) !== 'Ya') return { error: 'Akaun tidak aktif. Sila log masuk semula.' };
+  return { nama: String(u.v[0]), telefon: tel, peranan: String(u.v[4]) };
+}
+// GET ?action=users&token=  ->  senarai admin (tanpa kata laluan)
+function listUsers(p) {
+  const me = auth(p.token);
+  if (me.error) return json({ ok: false, error: me.error, auth: true });
+  const v = adminSheet().getDataRange().getValues();
+  const users = v.slice(1).map(r => ({ nama: String(r[0]), telefon: String(r[1]).replace(/^'/, ''), peranan: String(r[4]), aktif: String(r[5]) === 'Ya', didaftar: String(r[6]), terakhir: String(r[7]) }));
+  return json({ ok: true, users: users, me: me });
+}
+// POST { action: 'user', token, telefon, aktif | padam }  ->  Pemilik sahaja
+function setUser(d) {
+  const me = auth(d.token);
+  if (me.error) return json({ ok: false, error: me.error });
+  if (me.peranan !== 'Pemilik') return json({ ok: false, error: 'Hanya pemilik boleh mengurus admin.' });
+  const tel = normPhone(d.telefon);
+  if (!tel || tel === me.telefon) return json({ ok: false, error: 'Tidak boleh mengubah akaun sendiri.' });
+  const sh = adminSheet(), u = findUser(sh, tel);
+  if (!u) return json({ ok: false, error: 'Admin tidak dijumpai.' });
+  if (d.padam) sh.deleteRow(u.row); else sh.getRange(u.row, 6).setValue(d.aktif ? 'Ya' : 'Tidak');
+  return json({ ok: true });
+}
+
+// Semak kod daftar. Selepas 5 cubaan salah, semua cubaan disekat 15 minit.
 function checkPin(pin) {
   const cache = CacheService.getScriptCache();
   const fails = Number(cache.get('pinFails') || 0);
   if (fails >= 5) return 'Terlalu banyak cubaan PIN salah. Cuba lagi selepas 15 minit.';
-  if (!ADMIN_PIN) return 'PIN admin belum ditetapkan dalam Script Properties.';
+  if (!ADMIN_PIN) return 'Kod daftar belum ditetapkan dalam Script Properties (ADMIN_PIN).';
   if (String(pin || '') !== ADMIN_PIN) { cache.put('pinFails', String(fails + 1), 900); return 'PIN admin salah'; }
   return '';
 }
 
 // GET ?action=data&pin=....  ->  semua tempahan (untuk dashboard admin sahaja)
 function adminData(p) {
-  const bad = checkPin(p.pin);
-  if (bad) return json({ ok: false, error: bad });
+  const u = auth(p.token);
+  if (u.error) return json({ ok: false, error: u.error, auth: true });
   const v = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0].getDataRange().getValues();
   if (v.length < 2) return json({ ok: true, rows: [] });
   const h = v[0].map(String);
@@ -160,23 +276,83 @@ function adminData(p) {
   return json({ ok: true, rows: rows, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') });
 }
 
-// POST { action: 'status', pin, kod, telefon, status }  ->  tukar Status tempahan
+// Cari baris tempahan ikut kod + nombor telefon. Pulangkan nombor baris (1 = tajuk) atau -1.
+function findRow(v, kod, tel) {
+  const h = v[0].map(String), iK = h.indexOf('Kod tempahan'), iP = h.indexOf('Telefon');
+  const digits = String(tel || '').replace(/\D/g, '');
+  for (let r = v.length - 1; r >= 1; r--) {
+    if (String(v[r][iK]) === String(kod) && String(v[r][iP]).replace(/\D/g, '') === digits) return r + 1;
+  }
+  return -1;
+}
+function stamp(d) { return String(d.adminNama || '').trim() + ' · ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'); }
+function adminCheck(d) {
+  const u = auth(d.token);
+  if (u.error) return u.error;
+  d.adminNama = u.nama;
+  return '';
+}
+
+// POST { action: 'status', pin, adminNama, kod, telefon, status }
 function setStatus(d) {
-  const bad = checkPin(d.pin);
+  const bad = adminCheck(d);
   if (bad) return json({ ok: false, error: bad });
   if (!/^(Baru|Disahkan|Selesai|Batal)$/.test(String(d.status))) return json({ ok: false, error: 'Status tidak sah' });
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
   ensureHeader(sh);
   const v = sh.getDataRange().getValues(), h = v[0].map(String);
-  const iK = h.indexOf('Kod tempahan'), iP = h.indexOf('Telefon'), iS = h.indexOf('Status');
-  const digits = String(d.telefon || '').replace(/\D/g, '');
-  for (let r = v.length - 1; r >= 1; r--) {
-    if (String(v[r][iK]) === d.kod && String(v[r][iP]).replace(/\D/g, '') === digits) {
-      sh.getRange(r + 1, iS + 1).setValue(d.status);
-      return json({ ok: true });
-    }
-  }
-  return json({ ok: false, error: 'Tempahan tidak dijumpai' });
+  const row = findRow(v, d.kod, d.telefon);
+  if (row < 0) return json({ ok: false, error: 'Tempahan tidak dijumpai' });
+  sh.getRange(row, h.indexOf('Status') + 1).setValue(d.status);
+  sh.getRange(row, h.indexOf('Dikemas kini oleh') + 1).setValue(stamp(d) + ' (status: ' + d.status + ')');
+  return json({ ok: true });
+}
+
+// POST { action: 'edit', pin, adminNama, kod, telefon (asal), data: { nama, telefon, jantina, rawatan, tarikh, slot, tempoh, jumlah, deposit, status, catatan } }
+function editBooking(d) {
+  const bad = adminCheck(d);
+  if (bad) return json({ ok: false, error: bad });
+  const x = d.data || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x.tarikh)) || parseSlot(x.slot) == null) return json({ ok: false, error: 'Tarikh atau masa tidak sah' });
+  if (!String(x.nama || '').trim() || String(x.telefon || '').replace(/\D/g, '').length < 9) return json({ ok: false, error: 'Nama atau telefon tidak sah' });
+  if (x.status && !/^(Baru|Disahkan|Selesai|Batal)$/.test(String(x.status))) return json({ ok: false, error: 'Status tidak sah' });
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  ensureHeader(sh);
+  const v = sh.getDataRange().getValues(), h = v[0].map(String);
+  const row = findRow(v, d.kod, d.telefon);
+  if (row < 0) return json({ ok: false, error: 'Tempahan tidak dijumpai' });
+  const nama = String(x.nama).trim(), w = nama.split(/\s+/);
+  const set = {
+    'Nama': w[1] ? w[0] + ' ' + w[1][0].toUpperCase() + '.' : w[0],
+    'Nama penuh': nama,
+    'Telefon': "'" + String(x.telefon).trim(),
+    'Rawatan': String(x.rawatan || ''),
+    'Slot masa': String(x.slot),
+    'Tempoh (minit)': Number(x.tempoh) || 60,
+    'Jumlah (RM)': Number(x.jumlah) || 0,
+    'Jantina': String(x.jantina || ''),
+    'Pilihan terapis': x.jantina === 'Perempuan' ? 'Terapis perempuan' : x.jantina === 'Lelaki' ? 'Terapis lelaki' : '',
+    'Deposit': String(x.deposit || ''),
+    'Catatan': String(x.catatan || ''),
+    'Dikemas kini oleh': stamp(d)
+  };
+  if (x.status) set['Status'] = String(x.status);
+  Object.keys(set).forEach(k => { const i = h.indexOf(k); if (i >= 0) sh.getRange(row, i + 1).setValue(set[k]); });
+  const iD = h.indexOf('Tarikh rawatan');
+  if (iD >= 0) sh.getRange(row, iD + 1).setNumberFormat('@').setValue(String(x.tarikh));
+  return json({ ok: true });
+}
+
+// POST { action: 'delete', pin, adminNama, kod, telefon }
+function deleteBooking(d) {
+  const bad = adminCheck(d);
+  if (bad) return json({ ok: false, error: bad });
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const v = sh.getDataRange().getValues();
+  const row = findRow(v, d.kod, d.telefon);
+  if (row < 0) return json({ ok: false, error: 'Tempahan tidak dijumpai' });
+  sh.deleteRow(row);
+  return json({ ok: true });
 }
 
 // Ada tak tempahan dengan kod ini dan nombor telefon ini? (hanya jawab ya/tidak)

@@ -2,7 +2,7 @@
    Dimuat hanya dalam mod admin (/admin). Semua data dibaca dari Google Sheet
    melalui Apps Script dan dilindungi PIN admin. */
 {
-const A = { pin: "", rows: [], at: 0, stamp: "", tab: "dash", period: "month", month: "", slotMonth: "", day: "", q: "", sort: "last", busy: false };
+const A = { token: "", name: "", tel: "", role: "", users: [], rows: [], at: 0, stamp: "", tab: "dash", period: "month", month: "", slotMonth: "", day: "", q: "", sort: "last", busy: false };
 const STATUS = ["Baru", "Disahkan", "Selesai", "Batal"];
 const MONTHS_FULL = ["Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember"];
 const views = $("adminViews"), tabs = $("atabs");
@@ -51,9 +51,9 @@ async function load(force) {
   if (!force && A.rows.length && Date.now() - A.at < 30000) return true;
   A.busy = true; renderStatusLine();
   try {
-    const r = await fetch(CONFIG.sheetUrl + "?action=data&pin=" + encodeURIComponent(A.pin));
+    const r = await fetch(CONFIG.sheetUrl + "?action=data&token=" + encodeURIComponent(A.token));
     const j = await r.json();
-    if (!j.ok) { A.busy = false; return j.error || "Gagal"; }
+    if (!j.ok) { A.busy = false; if (j.auth) { expired(j.error); return "AUTH"; } return j.error || "Gagal"; }
     A.rows = (j.rows || []).map(norm); A.at = Date.now(); A.stamp = j.at || "";
     A.busy = false; return true;
   } catch { A.busy = false; return "Tiada sambungan ke Google Sheet. Semak internet dan cuba lagi."; }
@@ -62,7 +62,7 @@ async function setStatus(r, status) {
   const old = r.status; r.status = status; render();
   try {
     await fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "status", pin: A.pin, kod: r.kod, telefon: r.telefon, status }) });
+      body: JSON.stringify({ action: "status", token: A.token, kod: r.kod, telefon: r.telefon, status }) });
     await new Promise(res => setTimeout(res, 1200));
     const ok = await load(true);
     const now = A.rows.find(x => x.kod === r.kod && digits(x.telefon) === digits(r.telefon));
@@ -87,8 +87,9 @@ function showTab(t) {
   document.querySelector(".progress-wrap").hidden = !book;
   if (book) return;
   render();
+  if (t === "team") { loadUsers().then(() => { if (A.tab === "team" && A.token) renderTeam(); }); return; }
   load(false).then(ok => {
-    if (ok !== true && /PIN|cubaan/.test(ok)) { A.pin = ""; try { sessionStorage.removeItem("amPin"); } catch {} return renderLogin(ok); }
+    if (ok === "AUTH") return;
     if (ok !== true) toast(ok, true);
     render();
   });
@@ -102,31 +103,136 @@ function toolbar(...kids) {
     el("button", { class: "a-btn", type: "button", onclick: async () => { const ok = await load(true); if (ok !== true) toast(ok, true); render(); } }, "Muat semula"));
 }
 function render() {
-  if (!A.pin) return renderLogin();
+  if (!A.token) return renderLogin();
+  if (A.tab === "team") return renderTeam();
   if (A.tab === "dash") renderDash(); else if (A.tab === "slot") renderSlots(); else if (A.tab === "cust") renderCust();
   renderStatusLine();
 }
 
 /* ---------- Log masuk ---------- */
-function renderLogin(err) {
+const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+// Hantar log masuk / daftar, kemudian baca jawapan dengan selamat (kata laluan tidak masuk alamat URL).
+async function ask(body) {
+  const n = nonce();
+  try {
+    await fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...body, nonce: n }) });
+    for (let i = 0; i < 8; i++) {
+      const r = await fetch(CONFIG.sheetUrl + "?action=result&nonce=" + n);
+      const j = await r.json();
+      if (!j.pending) return j;
+      await new Promise(res => setTimeout(res, 900));
+    }
+    return { ok: false, error: "Tiada jawapan dari server. Cuba lagi." };
+  } catch { return { ok: false, error: "Tiada sambungan internet. Cuba lagi." }; }
+}
+function saveSession(j) {
+  A.token = j.token; A.name = j.nama; A.tel = j.telefon; A.role = j.peranan;
+  try { localStorage.setItem("amSession", JSON.stringify({ token: j.token, nama: j.nama, telefon: j.telefon, peranan: j.peranan, exp: Date.now() + (j.sah || 21600) * 1000 - 60000 })); localStorage.setItem("amAdminName", j.nama); } catch {}
+}
+function clearSession() {
+  A.token = ""; A.rows = []; A.users = []; A.at = 0;
+  try { localStorage.removeItem("amSession"); } catch {}
+  $("aPin").value = "";
+}
+function expired(msg) { clearSession(); renderLogin(msg || "Sesi tamat. Sila log masuk semula."); }
+
+function renderLogin(err, mode) {
+  mode = mode || "login";
   tabs.hidden = true; document.querySelector("main.layout").hidden = true; $("bar").hidden = true; views.hidden = false;
   document.querySelector(".progress-wrap").hidden = true;
-  const pin = el("input", { id: "aLoginPin", type: "password", inputmode: "numeric", autocomplete: "current-password", placeholder: "PIN admin" });
+  let lastTel = ""; try { lastTel = localStorage.getItem("amLastTel") || ""; } catch {}
+  const inp = (id, label, attrs) => { const i = el("input", { id, ...attrs }); return [i, el("div", { class: "field" }, el("label", { for: id }, label), i)]; };
   const msg = el("p", { class: "a-err", role: "alert" }, err || "");
+  const reg = mode === "register";
+  const [nama, fNama] = inp("rNama", "Nama penuh", { autocomplete: "name", placeholder: "cth. Nur Aina" });
+  const [tel, fTel] = inp("lTel", "No. telefon", { type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "cth. 012-345 6789" });
+  const [pw, fPw] = inp("lPw", "Kata laluan", { type: "password", autocomplete: reg ? "new-password" : "current-password", placeholder: reg ? "Sekurang-kurangnya 6 aksara" : "" });
+  const [pw2, fPw2] = inp("rPw2", "Ulang kata laluan", { type: "password", autocomplete: "new-password" });
+  const [kod, fKod] = inp("rKod", "Kod daftar", { type: "password", inputmode: "numeric", autocomplete: "off", placeholder: "Dapatkan dari pemilik" });
+  if (!reg) tel.value = lastTel;
+  const btn = el("button", { class: "btn btn-primary", type: "button" }, reg ? "Daftar akaun" : "Log masuk");
   const go = async () => {
-    if (!pin.value.trim()) return;
-    A.pin = pin.value.trim(); btn.disabled = true; btn.textContent = "Menyemak…";
+    msg.textContent = "";
+    if (reg && nama.value.trim().length < 2) return msg.textContent = "Isi nama penuh.";
+    if (digits(tel.value).length < 10) return msg.textContent = "Isi no. telefon yang betul.";
+    if (pw.value.length < (reg ? 6 : 1)) return msg.textContent = reg ? "Kata laluan sekurang-kurangnya 6 aksara." : "Isi kata laluan.";
+    if (reg && pw.value !== pw2.value) return msg.textContent = "Kata laluan tidak sama.";
+    if (reg && !kod.value.trim()) return msg.textContent = "Isi kod daftar dari pemilik.";
+    btn.disabled = true; btn.textContent = reg ? "Mendaftar…" : "Menyemak…";
+    const j = await ask(reg ? { action: "register", nama: nama.value.trim(), telefon: tel.value, password: pw.value, kod: kod.value.trim() }
+                            : { action: "login", telefon: tel.value, password: pw.value });
+    if (!j.ok) { btn.disabled = false; btn.textContent = reg ? "Daftar akaun" : "Log masuk"; msg.textContent = j.error || "Gagal."; return; }
+    try { localStorage.setItem("amLastTel", tel.value.trim()); } catch {}
+    saveSession(j);
     const ok = await load(true);
-    if (ok !== true) { A.pin = ""; btn.disabled = false; btn.textContent = "Masuk"; msg.textContent = ok; return; }
-    try { sessionStorage.setItem("amPin", A.pin); } catch {}
-    $("aPin").value = A.pin; tabs.hidden = false; showTab("dash");
+    if (ok !== true) { btn.disabled = false; btn.textContent = "Log masuk"; if (ok !== "AUTH") msg.textContent = ok; return; }
+    enter();
   };
-  const btn = el("button", { class: "btn btn-primary", type: "button", onclick: go }, "Masuk");
-  pin.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  btn.addEventListener("click", go);
+  const fields = reg ? [fNama, fTel, fPw, fPw2, fKod] : [fTel, fPw];
+  fields.forEach(f => f.querySelector("input").addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
   views.replaceChildren(el("div", { class: "a-login panel" },
-    el("h2", {}, "Log masuk admin"), el("p", {}, "Masukkan PIN admin untuk melihat tempahan, jualan dan data pelanggan."),
-    el("div", { class: "field" }, el("label", { for: "aLoginPin" }, "PIN admin"), pin), msg, btn));
-  pin.focus();
+    el("div", { class: "a-seg", role: "tablist" },
+      el("button", { type: "button", role: "tab", "aria-selected": String(!reg), onclick: () => renderLogin("", "login") }, "Log masuk"),
+      el("button", { type: "button", role: "tab", "aria-selected": String(reg), onclick: () => renderLogin("", "register") }, "Daftar admin")),
+    el("h2", {}, reg ? "Daftar akaun admin" : "Log masuk admin"),
+    el("p", {}, reg ? "Perlukan kod daftar dari pemilik. Akaun pertama yang didaftar menjadi Pemilik." : "Guna no. telefon dan kata laluan yang didaftar."),
+    fields, msg, btn));
+  (reg ? nama : tel.value ? pw : tel).focus();
+}
+function enter() {
+  $("aName").value = A.name; $("aPin").value = A.token;
+  $("aName").closest(".field").hidden = true; $("aPin").closest(".field").hidden = true;
+  $("adminWho").textContent = "Log masuk sebagai " + A.name + " (" + A.role + ").";
+  $("aLogout").textContent = "Log keluar";
+  $("aLogout").title = A.name + " · " + A.tel;
+  tabs.hidden = false; showTab("dash");
+}
+function logout() {
+  const t = A.token;
+  if (t) fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "logout", token: t }) }).catch(() => {});
+  clearSession(); renderLogin("Anda telah log keluar.");
+}
+
+/* ---------- Pasukan admin ---------- */
+async function loadUsers() {
+  try {
+    const j = await (await fetch(CONFIG.sheetUrl + "?action=users&token=" + encodeURIComponent(A.token))).json();
+    if (!j.ok) { if (j.auth) expired(j.error); return false; }
+    A.users = j.users || []; A.role = j.me.peranan; return true;
+  } catch { return false; }
+}
+async function userAction(u, body, okMsg) {
+  try {
+    await fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "user", token: A.token, telefon: u.telefon, ...body }) });
+    await new Promise(res => setTimeout(res, 1200));
+    await loadUsers(); toast(okMsg);
+  } catch { toast("Tidak berjaya. Cuba lagi.", true); }
+  renderTeam();
+}
+function renderTeam() {
+  const owner = A.role === "Pemilik";
+  const list = A.users.length ? el("div", { class: "a-list" }, A.users.map(u => {
+    const me = digits(u.telefon) === digits(A.tel);
+    const acts = owner && !me ? [
+      el("button", { class: "a-btn a-edit", type: "button", onclick: () => userAction(u, { aktif: !u.aktif }, u.nama + (u.aktif ? " dinyahaktifkan." : " diaktifkan semula.")) }, u.aktif ? "Nyahaktif" : "Aktifkan"),
+      el("button", { class: "a-btn a-edit a-danger", type: "button", onclick: (e) => {
+        if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "Pasti padam?"; return; }
+        userAction(u, { padam: true }, "Akaun " + u.nama + " dipadam.");
+      } }, "Padam")] : [];
+    return el("div", { class: "a-item" + (u.aktif ? "" : " batal") },
+      el("div", { class: "a-who" }, el("b", {}, u.nama + (me ? " (anda)" : "")), el("span", {}, u.telefon),
+        el("span", { class: "a-meta" }, u.peranan + " · " + (u.aktif ? "Aktif" : "Tidak aktif") + " · Didaftar " + (u.didaftar || "-") + " · Log masuk terakhir " + (u.terakhir || "-"))),
+      el("div", { class: "a-amt" }, acts));
+  })) : el("p", { class: "a-empty" }, "Memuatkan…");
+  views.replaceChildren(
+    el("section", { class: "a-card" }, el("h3", {}, "Akaun admin"),
+      el("p", { class: "a-meta" }, owner ? "Anda Pemilik. Anda boleh nyahaktif atau padam akaun admin lain. Admin baru daftar sendiri di skrin log masuk dengan kod daftar."
+        : "Hanya Pemilik boleh mengurus akaun admin."), list),
+    el("section", { class: "a-card" }, el("h3", {}, "Akaun saya"),
+      el("p", { class: "a-meta" }, A.name + " · " + A.tel + " · " + A.role),
+      el("p", { class: "a-meta" }, "Lupa kata laluan? Minta Pemilik padam akaun anda, kemudian daftar semula dengan kod daftar."),
+      el("button", { class: "btn btn-ghost", type: "button", onclick: logout }, "Log keluar")));
 }
 
 /* ---------- Dashboard ---------- */
@@ -157,7 +263,8 @@ function bookingList(list) {
       el("a", { href: waLink(r.telefon), target: "_blank", rel: "noopener" }, r.telefon),
       el("span", { class: "a-meta" }, r.rawatan),
       el("span", { class: "a-meta" }, [r.kod, r.deposit && "Deposit: " + r.deposit, r.sumber === "Admin" ? "Admin: " + r.oleh : "Web"].filter(Boolean).join(" · "))),
-    el("div", { class: "a-amt" }, el("b", { class: "num" }, money(r.jumlah)), statusSelect(r)))));
+    el("div", { class: "a-amt" }, el("b", { class: "num" }, money(r.jumlah)), statusSelect(r),
+      el("button", { class: "a-btn a-edit", type: "button", onclick: () => openEdit(r) }, "Ubah")))));
 }
 function renderDash() {
   const [a, b, label] = periodRange();
@@ -260,7 +367,8 @@ function renderSlots() {
           el("span", { class: "tm" }, fmtMin(x.m)),
           el("span", {}, x.L + "/" + cap.Lelaki), el("span", {}, x.P + "/" + cap.Perempuan),
           el("span", { class: "fr" }, free ? free + " kosong" : "Penuh"),
-          el("span", { class: "nm" }, x.on.length ? x.on.map(r => r.nama.split(" ")[0] + " (" + r.rawatan.split(" - ")[0].replace(/ \+ .*/, "") + ")").join(", ") : "-"));
+          el("span", { class: "nm" }, x.on.length ? x.on.map((r, i) => [i ? ", " : "", el("button", { class: "a-link", type: "button", title: "Ubah tempahan", onclick: () => openEdit(r) },
+            r.nama.split(" ")[0] + " (" + r.rawatan.split(" - ")[0].replace(/ \+ .*/, "") + ")")]).flat() : "-"));
       })),
     el("p", { class: "a-sub" }, "Had serentak: " + cap.total + " pelanggan (" + cap.Lelaki + " lelaki, " + cap.Perempuan + " perempuan). Gasgas dan Ruqyah: 1 setiap slot. Rehat 1–2 ptg."),
     el("button", { class: "btn btn-ghost", type: "button", onclick: () => { showTab("book"); } }, "Tambah tempahan"));
@@ -321,12 +429,109 @@ function renderCust() {
         el("p", { class: "a-empty" }, q ? "Tiada pelanggan sepadan." : "Belum ada pelanggan.")));
 }
 
+/* ---------- Ubah / padam tempahan ---------- */
+function slotChoices(date, dur, g, k, self) {
+  if (!date || CONFIG.closedDays.includes(dow(date))) return [];
+  const cap = CONFIG.capacity, others = A.rows.filter(r => r !== self && live(r) && r.tarikh === date && r.start != null);
+  const close = closeMin(date), out = [];
+  for (let m = CONFIG.openHour * 60; m + dur <= close; m += CONFIG.slotStep) {
+    if (CONFIG.breaks.some(([a, b]) => m < b && m + dur > a)) continue;
+    let ok = true;
+    for (let b = m; b < m + dur && ok; b += CONFIG.slotStep) {
+      const on = others.filter(r => b >= r.start && b < r.start + r.tempoh);
+      if (on.length >= cap.total) ok = false;
+      if (g && cap[g] != null && on.filter(r => r.jantina === g).length >= cap[g]) ok = false;
+      if (k && cap[k] != null && on.filter(r => kindOfRow(r) === k).length >= cap[k]) ok = false;
+    }
+    out.push({ m, ok });
+  }
+  return out;
+}
+function modal(title, body, foot) {
+  const close = () => { wrap.remove(); document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  const wrap = el("div", { class: "a-modal", role: "dialog", "aria-modal": "true", "aria-label": title, onclick: (e) => { if (e.target === wrap) close(); } },
+    el("div", { class: "a-sheet" }, el("div", { class: "a-sheet-h" }, el("h3", {}, title), el("button", { class: "a-x", type: "button", "aria-label": "Tutup", onclick: () => close() }, "×")),
+      el("div", { class: "a-sheet-b" }, body), el("div", { class: "a-sheet-f" }, foot)));
+  document.addEventListener("keydown", esc); document.body.append(wrap);
+  return close;
+}
+function field(label, input, full) { return el("div", { class: "field" + (full ? " full" : "") }, el("label", { for: input.id }, label), input); }
+async function postAndVerify(body, check) {
+  try {
+    await fetch(CONFIG.sheetUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+    for (let i = 0; i < 4; i++) {
+      await new Promise(res => setTimeout(res, 1300));
+      if (await load(true) === true && check()) return true;
+    }
+  } catch {}
+  return false;
+}
+function openEdit(r) {
+  const id = (n) => "e" + n;
+  const inp = (n, v, attrs = {}) => { const e = el("input", { id: id(n), ...attrs }); e.value = v ?? ""; return e; };
+  const sel = (n, opts, v) => { const e = el("select", { id: id(n) }, opts.map(o => { const x = el("option", {}, o); x.selected = o === v; return x; })); return e; };
+  const fNama = inp("Nama", r.nama, { autocomplete: "off" }), fTel = inp("Tel", r.telefon, { type: "tel", inputmode: "tel" });
+  const fJan = sel("Jan", ["Lelaki", "Perempuan"], r.jantina || "Lelaki");
+  const fRaw = inp("Raw", r.rawatan), fTem = sel("Tem", ["30", "60"], String(r.tempoh >= 60 ? 60 : 30));
+  const fJum = inp("Jum", String(r.jumlah), { type: "number", inputmode: "decimal", min: "0", step: "1" });
+  const fTar = inp("Tar", r.tarikh, { type: "date" }), fMasa = el("select", { id: id("Masa") });
+  const deps = ["RM10 (semak resit)", "RM10 sudah bayar", "Belum bayar", "Bayar tunai di kedai", "Tiada deposit"];
+  if (r.deposit && !deps.includes(r.deposit)) deps.unshift(r.deposit);
+  const fDep = sel("Dep", deps, r.deposit || "Belum bayar"), fSta = sel("Sta", STATUS, r.status);
+  const fCat = el("textarea", { id: id("Cat") }); fCat.value = r.catatan;
+  const note = el("p", { class: "a-err", role: "alert" });
+  const fillTimes = () => {
+    const cur = fMasa.value || (r.start != null ? String(r.start) : "");
+    const list = slotChoices(fTar.value, +fTem.value, fJan.value, kindOfRow({ rawatan: fRaw.value }), r);
+    fMasa.replaceChildren(...list.map(x => { const o = el("option", { value: String(x.m), disabled: !x.ok }, fmtMin(x.m) + (x.ok ? "" : " (penuh)")); return o; }));
+    const pick = list.find(x => String(x.m) === cur && x.ok) || list.find(x => x.ok);
+    if (pick) fMasa.value = String(pick.m);
+    note.textContent = !fTar.value ? "" : CONFIG.closedDays.includes(dow(fTar.value)) ? "Hari ini cuti. Pilih tarikh lain." : !pick ? "Tiada slot kosong pada tarikh ini." : "";
+  };
+  [fTar, fTem, fJan, fRaw].forEach(e => e.addEventListener("change", fillTimes));
+  fillTimes();
+  const save = el("button", { class: "btn btn-primary", type: "button" }, "Simpan perubahan");
+  const del = el("button", { class: "a-btn a-danger", type: "button" }, "Padam tempahan");
+  const close = modal("Ubah tempahan " + r.kod, [
+    el("div", { class: "form" }, field("Nama penuh", fNama), field("No. telefon", fTel), field("Jantina", fJan), field("Status", fSta),
+      field("Rawatan", fRaw, true), field("Tempoh", fTem), field("Jumlah (RM)", fJum), field("Tarikh", fTar), field("Masa", fMasa),
+      field("Deposit", fDep, true), field("Catatan", fCat, true)),
+    el("p", { class: "a-meta" }, "Slot yang penuh tidak boleh dipilih. Perubahan direkod atas nama " + A.name + "."), note], [del, save]);
+  save.addEventListener("click", async () => {
+    const tel = fTel.value.trim();
+    if (!fNama.value.trim()) return note.textContent = "Isi nama.";
+    if (digits(tel).length < 9) return note.textContent = "No. telefon tidak sah.";
+    if (!fTar.value || !fMasa.value) return note.textContent = "Pilih tarikh dan masa yang kosong.";
+    const data = { nama: fNama.value.trim(), telefon: tel, jantina: fJan.value, rawatan: fRaw.value.trim(), tarikh: fTar.value,
+      slot: fmtMin(+fMasa.value), tempoh: +fTem.value, jumlah: Number(fJum.value) || 0, deposit: fDep.value, status: fSta.value, catatan: fCat.value.trim() };
+    save.disabled = del.disabled = true; save.textContent = "Menyimpan…"; note.textContent = "";
+    const ok = await postAndVerify({ action: "edit", token: A.token, kod: r.kod, telefon: r.telefon, data },
+      () => A.rows.some(x => x.kod === r.kod && digits(x.telefon) === digits(tel) && x.tarikh === data.tarikh && x.start === +fMasa.value && x.nama === data.nama));
+    if (ok) { close(); toast("Tempahan " + r.kod + " dikemas kini."); render(); }
+    else { save.disabled = del.disabled = false; save.textContent = "Simpan perubahan"; note.textContent = "Tidak dapat disimpan. Semak internet dan cuba lagi."; }
+  });
+  del.addEventListener("click", async () => {
+    if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Tekan sekali lagi untuk padam"; note.textContent = "Tempahan " + r.kod + " (" + r.nama + ") akan dipadam terus dari rekod. Untuk simpan rekod, tukar status kepada Batal."; return; }
+    save.disabled = del.disabled = true; del.textContent = "Memadam…";
+    const ok = await postAndVerify({ action: "delete", token: A.token, kod: r.kod, telefon: r.telefon },
+      () => !A.rows.some(x => x.kod === r.kod && digits(x.telefon) === digits(r.telefon)));
+    if (ok) { close(); toast("Tempahan " + r.kod + " dipadam."); render(); }
+    else { save.disabled = del.disabled = false; del.textContent = "Padam tempahan"; del.dataset.sure = ""; note.textContent = "Tidak dapat dipadam. Cuba lagi."; }
+  });
+}
+
 /* ---------- Mula ---------- */
-tabs.replaceChildren(...[["dash", "Dashboard"], ["slot", "Slot"], ["cust", "Pelanggan"], ["book", "+ Tempahan"]].map(([t, l]) =>
-  el("button", { type: "button", role: "tab", "data-t": t, "aria-selected": "false", onclick: () => showTab(t) }, l)));
+tabs.replaceChildren(...[["dash", "Dashboard"], ["slot", "Slot"], ["cust", "Pelanggan"], ["book", "+ Tempah"], ["team", "Admin"]].map(([t, l]) =>
+  el("button", { type: "button", role: "tab", "data-t": t, "aria-selected": "false", onclick: () => showTab(t) }, l)),
+  el("button", { type: "button", class: "a-out", id: "aLogout", onclick: logout }, "Log keluar"));
+$("pAdmin").querySelector(".panel-body").prepend(el("p", { id: "adminWho", class: "a-meta" }));
 window.amOnSaved = () => { A.at = 0; };
 document.querySelector(".top h1").textContent = "Dashboard Admin";
 document.querySelector(".top-txt p").textContent = "Tempahan, jualan, slot dan data pelanggan Al Mukmin Therapy.";
-try { A.pin = sessionStorage.getItem("amPin") || ""; } catch {}
-if (A.pin) { $("aPin").value = A.pin; tabs.hidden = false; showTab("dash"); } else renderLogin();
+try {
+  const ss = JSON.parse(localStorage.getItem("amSession") || "null");
+  if (ss && ss.exp > Date.now()) { A.token = ss.token; A.name = ss.nama; A.tel = ss.telefon; A.role = ss.peranan; }
+} catch {}
+if (A.token) enter(); else renderLogin();
 }
