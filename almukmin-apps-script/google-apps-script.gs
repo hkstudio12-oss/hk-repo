@@ -59,7 +59,8 @@ function doPost(e) {
   lock.waitLock(10000);
   try {
     const d = JSON.parse(e.postData.contents);
-    if (d.sumber === 'Admin' && String(d.admin || '') !== ADMIN_PIN) return json({ ok: false, error: 'PIN admin salah' });
+    if (d.action === 'status') return setStatus(d);
+    if (d.sumber === 'Admin') { const bad = checkPin(d.admin); if (bad) return json({ ok: false, error: bad }); }
     if (d.sumber === 'Admin' && !String(d.adminNama || '').trim()) return json({ ok: false, error: 'Nama admin kosong' });
     if (d.sumber !== 'Admin') d.sumber = 'Web';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -91,6 +92,7 @@ function ensureHeader(sh) {
 
 // GET ?date=yyyy-mm-dd  ->  { ok, booked: [{ start: "15:30", dur: 60, g: "Lelaki", k: "gasgas" }] }
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'data') return adminData(e.parameter);
   const check = e && e.parameter && e.parameter.check;
   if (check) return json({ ok: true, found: hasBooking(check, e.parameter.tel || '') });
   const date = e && e.parameter && e.parameter.date;
@@ -118,6 +120,60 @@ function doGet(e) {
     booked.push({ start: pad(Math.floor(m / 60)) + ':' + pad(m % 60), dur: (iT >= 0 && Number(row[iT])) || 60, g: g, k: k });
   }
   return json({ ok: true, booked: booked });
+}
+
+/* ===== Dashboard admin ===== */
+
+// Semak PIN. Selepas 5 cubaan salah, semua cubaan disekat 15 minit.
+function checkPin(pin) {
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('pinFails') || 0);
+  if (fails >= 5) return 'Terlalu banyak cubaan PIN salah. Cuba lagi selepas 15 minit.';
+  if (String(pin || '') !== ADMIN_PIN) { cache.put('pinFails', String(fails + 1), 900); return 'PIN admin salah'; }
+  return '';
+}
+
+// GET ?action=data&pin=....  ->  semua tempahan (untuk dashboard admin sahaja)
+function adminData(p) {
+  const bad = checkPin(p.pin);
+  if (bad) return json({ ok: false, error: bad });
+  const v = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0].getDataRange().getValues();
+  if (v.length < 2) return json({ ok: true, rows: [] });
+  const h = v[0].map(String);
+  const rows = [];
+  for (let r = 1; r < v.length; r++) {
+    const o = {};
+    h.forEach((k, i) => {
+      let x = v[r][i];
+      if (x instanceof Date) {
+        x = k === 'Tarikh rawatan' ? Utilities.formatDate(x, TZ, 'yyyy-MM-dd')
+          : k === 'Slot masa' ? Utilities.formatDate(x, TZ, 'h:mm a')
+          : Utilities.formatDate(x, TZ, 'dd/MM/yyyy HH:mm:ss');
+      }
+      o[k] = x;
+    });
+    if (String(o['Kod tempahan'] || o['Nama penuh'] || '').trim()) rows.push(o);
+  }
+  return json({ ok: true, rows: rows, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') });
+}
+
+// POST { action: 'status', pin, kod, telefon, status }  ->  tukar Status tempahan
+function setStatus(d) {
+  const bad = checkPin(d.pin);
+  if (bad) return json({ ok: false, error: bad });
+  if (!/^(Baru|Disahkan|Selesai|Batal)$/.test(String(d.status))) return json({ ok: false, error: 'Status tidak sah' });
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  ensureHeader(sh);
+  const v = sh.getDataRange().getValues(), h = v[0].map(String);
+  const iK = h.indexOf('Kod tempahan'), iP = h.indexOf('Telefon'), iS = h.indexOf('Status');
+  const digits = String(d.telefon || '').replace(/\D/g, '');
+  for (let r = v.length - 1; r >= 1; r--) {
+    if (String(v[r][iK]) === d.kod && String(v[r][iP]).replace(/\D/g, '') === digits) {
+      sh.getRange(r + 1, iS + 1).setValue(d.status);
+      return json({ ok: true });
+    }
+  }
+  return json({ ok: false, error: 'Tempahan tidak dijumpai' });
 }
 
 // Ada tak tempahan dengan kod ini dan nombor telefon ini? (hanya jawab ya/tidak)
