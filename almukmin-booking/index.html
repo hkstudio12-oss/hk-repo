@@ -334,6 +334,7 @@ footer .wrap { padding-block: 24px; font-size: 12.5px; color: var(--muted); disp
       </div>
       <div class="panel-body">
         <div class="form">
+          <div class="field"><label for="aName">Nama admin</label><input id="aName" autocomplete="nickname" placeholder="cth. Aina"></div>
           <div class="field"><label for="aDep">Deposit</label>
             <select id="aDep"><option>Belum bayar</option><option>RM10 sudah bayar</option><option>Bayar tunai di kedai</option><option>Tiada deposit</option></select></div>
           <div class="field"><label for="aPin">PIN admin</label><input id="aPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN"></div>
@@ -633,7 +634,7 @@ const step1 = () => !!calc();
 const step2 = () => !!(S.gender && S.date && S.time);
 const step3 = () => !!$("fName").value.trim() && phoneOk();
 const ADMIN = /^#admin$/i.test(location.hash) || new URLSearchParams(location.search).has("admin");
-const step4 = () => ADMIN ? !!$("aPin").value.trim() : $("fPaid").checked;
+const step4 = () => ADMIN ? !!($("aPin").value.trim() && $("aName").value.trim()) : $("fPaid").checked;
 
 function message() {
   const c = calc(); if (!c) return "";
@@ -645,7 +646,7 @@ function message() {
   L.push("Tarikh: " + (prettyDate(S.date) || "-"));
   L.push("Masa: " + (S.time ? fmtTime(S.time) : "-") + " (" + durLabel(durOf()) + ")");
   L.push("Jumlah: " + rm(c.total));
-  if (ADMIN) L.push("Deposit: " + $("aDep").value);
+  if (ADMIN) { L.push("Deposit: " + $("aDep").value); L.push("Dimasukkan oleh: " + $("aName").value.trim()); }
   else { L.push("Deposit: " + rm(c.deposit) + " sudah dibayar (resit dilampirkan)"); L.push("Baki: " + rm(c.balance)); }
   if (bookingCode()) L.push("Kod tempahan: " + bookingCode());
   L.push("");
@@ -665,7 +666,7 @@ function problems() {
   if (!phoneOk()) p.push("isi no. telefon");
   if (c && c.f.cat.men && g === "Perempuan") p.push("Rawatan Batin untuk lelaki sahaja");
   if (c && c.f.item.women && g === "Lelaki") p.push("Urutan Peranakan untuk wanita sahaja");
-  if (ADMIN) { if (!$("aPin").value.trim()) p.push("isi PIN admin"); }
+  if (ADMIN) { if (!$("aName").value.trim()) p.push("isi nama admin"); if (!$("aPin").value.trim()) p.push("isi PIN admin"); }
   else if (!$("fPaid").checked) p.push("bayar deposit RM" + CONFIG.deposit + " dan tandakan kotak deposit");
   return p;
 }
@@ -692,7 +693,10 @@ function update() {
     if (c.addon) lines.push(el("div", {}, el("span", {}, "Shockwave × " + c.sessions + " sesi"), el("span", {}, rm(c.addon))));
     if (c.acu) lines.push(el("div", {}, el("span", {}, "Acupuncture 10 jarum"), el("span", {}, rm(c.acu))));
     if (c.save) lines.push(el("div", { class: "save" }, el("span", {}, "Anda jimat"), el("span", {}, rm(c.save))));
-    if (ADMIN) lines.push(el("div", {}, el("span", {}, "Deposit"), el("span", {}, $("aDep").value)));
+    if (ADMIN) {
+      lines.push(el("div", {}, el("span", {}, "Deposit"), el("span", {}, $("aDep").value)));
+      if ($("aName").value.trim()) lines.push(el("div", {}, el("span", {}, "Admin"), el("span", {}, $("aName").value.trim())));
+    }
     else {
       lines.push(el("div", {}, el("span", {}, "Deposit (bayar sekarang)"), el("span", {}, rm(c.deposit))));
       lines.push(el("div", {}, el("span", {}, "Baki semasa rawatan"), el("span", {}, rm(c.balance))));
@@ -759,6 +763,7 @@ function bookingData() {
     tempoh: durOf(),
     deposit: ADMIN ? $("aDep").value : "RM" + c.deposit + " (semak resit)",
     sumber: ADMIN ? "Admin" : "Web",
+    adminNama: ADMIN ? $("aName").value.trim() : "",
     jumlah: c.total,
     nama,
     telefon: $("fPhone").value.trim(),
@@ -820,7 +825,9 @@ if (ADMIN) {
   $("adminBtn").hidden = false; $("adminBtn").addEventListener("click", adminSave);
   document.querySelector("#progress li:nth-child(4) .lbl").textContent = "Admin";
   document.querySelector(".summary .notice").textContent = "Mod admin: tempahan disimpan terus tanpa WhatsApp.";
-  ["aPin", "aDep"].forEach(id => { $(id).addEventListener("input", update); $(id).addEventListener("change", update); });
+  try { $("aName").value = localStorage.getItem("amAdminName") || ""; } catch {}
+  $("aName").addEventListener("change", () => { try { localStorage.setItem("amAdminName", $("aName").value.trim()); } catch {} });
+  ["aName", "aPin", "aDep"].forEach(id => { $(id).addEventListener("input", update); $(id).addEventListener("change", update); });
 }
 
 $("waBtn").addEventListener("click", (e) => {

@@ -49,6 +49,7 @@ const COLUMNS = [
   ['Deposit',         d => d.deposit],
   ['Status',          d => d.sumber === 'Admin' ? 'Disahkan' : 'Baru'],  // tukar kepada "Batal" untuk buka semula slot
   ['Sumber',          d => d.sumber || 'Web'],
+  ['Dimasukkan oleh', d => d.sumber === 'Admin' ? (d.adminNama || '') : 'Pelanggan (web)'],
 ];
 
 function doPost(e) {
@@ -57,6 +58,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.sumber === 'Admin' && String(d.admin || '') !== ADMIN_PIN) return json({ ok: false, error: 'PIN admin salah' });
+    if (d.sumber === 'Admin' && !String(d.adminNama || '').trim()) return json({ ok: false, error: 'Nama admin kosong' });
     if (d.sumber !== 'Admin') d.sumber = 'Web';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheets()[0];
