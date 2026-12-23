@@ -1,0 +1,31 @@
+# Al Mukmin Therapy — setting untuk hosting cPanel (Apache / LiteSpeed)
+# Letak fail ini di folder utama subdomain / domain booking (sama dengan index.html).
+
+RewriteEngine On
+
+# Paksa HTTPS (wajib untuk install app di telefon)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# /admin buka dashboard admin (fail yang sama dengan halaman utama)
+RewriteRule ^admin/?$ index.html [L]
+
+# Jenis fail untuk app
+AddType application/manifest+json .webmanifest
+AddType text/javascript .js
+
+# Jangan simpan versi lama dalam cache supaya update terus nampak
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Sekat fail yang tidak patut dibuka orang
+<FilesMatch "\.(gs|md|zip|bak)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
