@@ -171,7 +171,7 @@ function renderLogin(err, mode) {
   btn.addEventListener("click", go);
   const fields = reg ? [fNama, fTel, fPw, fPw2, fKod] : [fTel, fPw];
   fields.forEach(f => f.querySelector("input").addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
-  views.replaceChildren(el("div", { class: "a-login panel" },
+  show(el("div", { class: "a-login panel" },
     el("div", { class: "a-seg", role: "tablist" },
       el("button", { type: "button", role: "tab", "aria-selected": String(!reg), onclick: () => renderLogin("", "login") }, "Log masuk"),
       el("button", { type: "button", role: "tab", "aria-selected": String(reg), onclick: () => renderLogin("", "register") }, "Daftar admin")),
@@ -225,7 +225,7 @@ function renderTeam() {
         el("span", { class: "a-meta" }, u.peranan + " · " + (u.aktif ? "Aktif" : "Tidak aktif") + " · Didaftar " + (u.didaftar || "-") + " · Log masuk terakhir " + (u.terakhir || "-"))),
       el("div", { class: "a-amt" }, acts));
   })) : el("p", { class: "a-empty" }, "Memuatkan…");
-  views.replaceChildren(
+  show(
     el("section", { class: "a-card" }, el("h3", {}, "Akaun admin"),
       el("p", { class: "a-meta" }, owner ? "Anda Pemilik. Anda boleh nyahaktif atau padam akaun admin lain. Admin baru daftar sendiri di skrin log masuk dengan kod daftar."
         : "Hanya Pemilik boleh mengurus akaun admin."), list),
@@ -236,9 +236,11 @@ function renderTeam() {
 }
 
 /* ---------- Dashboard ---------- */
+function show(...k) { views.replaceChildren(...k.flat(9).filter(x => x != null && x !== false)); }
 function periodRange() {
   const t = todayKey(), ym = t.slice(0, 7);
   if (A.period === "today") return [t, t, "Hari ini"];
+  if (A.period === "day" && A.day) return [A.day, A.day, A.day === addDays(t, -1) ? "Semalam" : A.day === addDays(t, 1) ? "Esok" : "Tarikh dipilih"];
   if (A.period === "week") { const a = addDays(t, -((dow(t) + 6) % 7)); return [a, addDays(a, 6), "Minggu ini"]; }
   if (A.period === "prev") { const p = shiftMonth(ym, -1); return [p + "-01", monthEnd(p), monthLabel(p)]; }
   if (A.period === "pick" && A.month) return [A.month + "-01", monthEnd(A.month), monthLabel(A.month)];
@@ -275,8 +277,17 @@ function renderDash() {
 
   const chips = [["today", "Hari ini"], ["week", "Minggu ini"], ["month", "Bulan ini"], ["prev", "Bulan lepas"]].map(([k, t]) =>
     el("button", { class: "chip", type: "button", role: "radio", "aria-checked": String(A.period === k), onclick: () => { A.period = k; render(); } }, t));
-  const pick = el("input", { type: "month", class: "a-month", "aria-label": "Pilih bulan", value: A.period === "pick" ? A.month : "",
-    onchange: (e) => { if (e.target.value) { A.period = "pick"; A.month = e.target.value; render(); } } });
+  const goDay = (k) => { if (k === todayKey()) A.period = "today"; else { A.period = "day"; A.day = k; } render(); };
+  const curDay = A.period === "today" ? todayKey() : A.period === "day" ? A.day : "";
+  const dayPick = el("label", { class: "a-pick" }, el("span", {}, "Pilih hari"),
+    el("input", { type: "date", class: "a-month", "aria-label": "Pilih hari", value: curDay, onchange: (e) => { if (e.target.value) goDay(e.target.value); } }));
+  const monPick = el("label", { class: "a-pick" }, el("span", {}, "Pilih bulan"),
+    el("input", { type: "month", class: "a-month", "aria-label": "Pilih bulan", value: A.period === "pick" ? A.month : "",
+      onchange: (e) => { if (e.target.value) { A.period = "pick"; A.month = e.target.value; render(); } } }));
+  const nav = curDay ? el("div", { class: "a-daynav" },
+    el("button", { class: "a-btn", type: "button", "aria-label": "Hari sebelum", onclick: () => goDay(addDays(curDay, -1)) }, "‹ Sebelum"),
+    el("button", { class: "a-btn", type: "button", "aria-label": "Hari seterusnya", onclick: () => goDay(addDays(curDay, 1)) }, "Seterusnya ›")) : null;
+  const pick = [dayPick, monPick, nav];
 
   const days = [];
   if (a !== b) for (let k = a; k <= b; k = addDays(k, 1)) {
@@ -295,8 +306,8 @@ function renderDash() {
 
   const list = [...inP].sort((x, y) => (x.tarikh + pad2(Math.floor((x.start ?? 0) / 60)) + pad2((x.start ?? 0) % 60)).localeCompare(y.tarikh + pad2(Math.floor((y.start ?? 0) / 60)) + pad2((y.start ?? 0) % 60)));
 
-  views.replaceChildren(
-    toolbar(el("div", { class: "chips", role: "radiogroup", "aria-label": "Tempoh" }, chips), pick),
+  show(
+    toolbar(el("div", { class: "chips", role: "radiogroup", "aria-label": "Tempoh" }, chips), ...pick),
     el("h2", { class: "a-h" }, label, el("small", {}, a === b ? shortDate(a) : shortDate(a) + " – " + shortDate(b))),
     el("div", { class: "a-kpis" },
       kpi("Jumlah jualan", money(sales), "tidak termasuk batal"),
@@ -373,7 +384,7 @@ function renderSlots() {
     el("p", { class: "a-sub" }, "Had serentak: " + cap.total + " pelanggan (" + cap.Lelaki + " lelaki, " + cap.Perempuan + " perempuan). Gasgas dan Ruqyah: 1 setiap slot. Rehat 1–2 ptg."),
     el("button", { class: "btn btn-ghost", type: "button", onclick: () => { showTab("book"); } }, "Tambah tempahan"));
 
-  views.replaceChildren(
+  show(
     toolbar(el("div", { class: "a-monthnav" },
       el("button", { class: "a-btn", type: "button", "aria-label": "Bulan sebelum", onclick: () => { A.slotMonth = shiftMonth(ym, -1); render(); } }, "‹"),
       el("strong", {}, monthLabel(ym)),
@@ -409,7 +420,7 @@ function renderCust() {
   const sort = el("select", { class: "a-sort", "aria-label": "Susunan", onchange: (e) => { A.sort = e.target.value; renderCust(); } },
     [["last", "Datang terkini"], ["spend", "Belanja tertinggi"], ["often", "Paling kerap"], ["name", "Nama A–Z"]].map(([v, t]) => { const o = el("option", { value: v }, t); o.selected = A.sort === v; return o; }));
   const repeat = all.filter(c => c.n > 1).length;
-  views.replaceChildren(
+  show(
     toolbar(search, sort),
     el("div", { class: "a-kpis" },
       kpi("Jumlah pelanggan", String(all.length)),
